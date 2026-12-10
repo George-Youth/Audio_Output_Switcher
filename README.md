@@ -66,32 +66,3 @@ dotnet run --project tests/AudioSwitcher.Checks.csproj -c Release
 # 有两个在线设备时，还会验证两个进程在不同设备上同时播放
 .\tests\bin\Release\net9.0-windows\AudioSwitcher.Checks.exe --native-route
 ```
-
-## 生成安装包
-
-1.0.0 版的 Windows x64 安装包使用 .NET 10 SDK、.NET 10.0.16 桌面运行时和 Inno Setup 6.7.4 构建。安装 Inno Setup 后，将简体中文语言文件 `ChineseSimplified.isl` 放入其 `Languages` 目录，并将 `ISCC.exe` 所在目录加入 PATH。在仓库根目录打开 PowerShell，使用空的 `obj/installer-payload` 目录执行以下命令。首次还原运行时包需要网络。
-
-```powershell
-$ErrorActionPreference = 'Stop'
-$runtime = '10.0.16'
-$packages = Join-Path $PWD 'obj/installer-build-packages'
-$payload = Join-Path $PWD 'obj/installer-payload'
-
-dotnet publish AudioSwitcher.csproj -c Release -r win-x64 --self-contained true `
-    -p:TargetFrameworks=net10.0-windows -p:TargetFramework=net10.0-windows `
-    "-p:RuntimeFrameworkVersion=$runtime" "-p:RestorePackagesPath=$packages" `
-    -p:DebugType=None -p:DebugSymbols=false -o $payload
-if ($LASTEXITCODE -ne 0) { throw '发布失败' }
-
-$notices = (New-Item -ItemType Directory -Force "$payload/licenses").FullName
-$core = "$packages/microsoft.netcore.app.runtime.win-x64/$runtime"
-$desktop = "$packages/microsoft.windowsdesktop.app.runtime.win-x64/$runtime"
-Copy-Item "$core/LICENSE.TXT" "$notices/Microsoft.NETCore.App-LICENSE.txt"
-Copy-Item "$core/THIRD-PARTY-NOTICES.TXT" "$notices/Microsoft.NETCore.App-THIRD-PARTY-NOTICES.txt"
-Copy-Item "$desktop/LICENSE" "$notices/Microsoft.WindowsDesktop.App-LICENSE.txt"
-
-ISCC.exe packaging/AudioSwitcher.iss
-if ($LASTEXITCODE -ne 0) { throw '编译安装包失败' }
-```
-
-安装文件会生成在 `dist/AudioSwitcher-Setup-1.0.0-win-x64.exe`。安装路径、快捷方式与卸载行为见 [Inno Setup 安装脚本](packaging/AudioSwitcher.iss)。
