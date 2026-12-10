@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>AudioSwitcher</AssemblyName>
+    <ApplicationIcon>Assets\AudioSwitcher.ico</ApplicationIcon>
+    <Product>音频输出切换器</Product>
+    <Description>按应用管理 Windows 音频输出设备、优先级和音量</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <Compile Remove="tests/**/*.cs" />
+    <InternalsVisibleTo Include="AudioSwitcher.Checks" />
+  </ItemGroup>
+</Project>

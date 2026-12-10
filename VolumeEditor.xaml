@@ -1,0 +1,88 @@
+<UserControl x:Class="AudioSwitcher.VolumeEditor" x:ClassModifier="internal"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    MinWidth="156" MinHeight="34" Focusable="False">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/AudioSwitcher;component/GlassTheme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="TrackCap" TargetType="RepeatButton">
+                <Setter Property="Focusable" Value="False"/>
+                <Setter Property="IsTabStop" Value="False"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RepeatButton">
+                            <Grid Background="Transparent">
+                                <Border Height="4" CornerRadius="2" Background="{TemplateBinding Background}"/>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <Grid VerticalAlignment="Center">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" MinWidth="50"/>
+            <ColumnDefinition Width="62"/>
+            <ColumnDefinition Width="30"/>
+        </Grid.ColumnDefinitions>
+        <Slider x:Name="Level" AutomationProperties.AutomationId="VolumeSlider" AutomationProperties.Name="音量滑条"
+                Minimum="0" Maximum="100" TickFrequency="1" SmallChange="1" LargeChange="10"
+                IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" VerticalAlignment="Center"
+                Margin="0,0,10,0" Height="30" Cursor="Hand" ToolTip="拖动调节音量">
+            <Slider.Template>
+                <ControlTemplate TargetType="Slider">
+                    <Border x:Name="FocusRing" BorderBrush="Transparent" BorderThickness="1" CornerRadius="8" Background="Transparent" Padding="3,0">
+                        <Track x:Name="PART_Track" VerticalAlignment="Center" Height="26">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Style="{StaticResource TrackCap}" Background="{StaticResource Accent}" Command="{x:Static Slider.DecreaseLarge}"/>
+                            </Track.DecreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb Width="17" Height="24">
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Border Background="Transparent">
+                                                <Ellipse Width="15" Height="15" Fill="White" Stroke="{StaticResource Accent}" StrokeThickness="2.5"/>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Style="{StaticResource TrackCap}" Background="#FFCFCAD9" Command="{x:Static Slider.IncreaseLarge}"/>
+                            </Track.IncreaseRepeatButton>
+                        </Track>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="FocusRing" Property="BorderBrush" Value="{StaticResource Accent}"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Slider.Template>
+        </Slider>
+        <Border Grid.Column="1" Height="29" CornerRadius="8" BorderThickness="1" Background="{StaticResource FieldFill}">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="BorderBrush" Value="{StaticResource FieldBorder}"/>
+                    <Style.Triggers>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{StaticResource Accent}"/></Trigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="17"/></Grid.ColumnDefinitions>
+                <TextBox x:Name="Number" ToolTip="输入 0 至 100 的音量百分比"
+                         AutomationProperties.AutomationId="VolumeNumber" AutomationProperties.Name="音量百分比"
+                         Background="Transparent" BorderThickness="0" MaxLength="3" Padding="1,0,0,0"
+                         ContextMenu="{StaticResource GlassTextMenu}" SelectionBrush="{StaticResource Accent}"
+                         VerticalContentAlignment="Center" HorizontalContentAlignment="Center" FontSize="13"
+                         Foreground="{StaticResource Ink}"/>
+                <TextBlock Grid.Column="1" Text="%" VerticalAlignment="Center" FontSize="11" Foreground="{StaticResource Muted}"/>
+            </Grid>
+        </Border>
+        <Button Grid.Column="2" x:Name="Reset" Style="{StaticResource IconButton}" Height="26" Width="26" MinHeight="0" MinWidth="0"
+                Padding="0" HorizontalAlignment="Right" AutomationProperties.AutomationId="InheritVolume"
+                Content="&#xE777;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12"/>
+    </Grid>
+</UserControl>
