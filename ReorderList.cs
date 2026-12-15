@@ -74,6 +74,7 @@ internal sealed class ReorderList<T> where T : ReorderRow
     private readonly ObservableCollection<T> rows;
     private readonly Func<Wpf.IDataObject, T?> readSource;
     private readonly Action<T, T, bool> saveMove;
+    private readonly Func<T, T, bool>? sameGroup;
     private readonly DispatcherTimer? scrollTimer;
     private Controls.ScrollContentPresenter? viewport;
     private Wpf.Point pointerInViewport;
@@ -85,12 +86,14 @@ internal sealed class ReorderList<T> where T : ReorderRow
     private DispatcherOperation? pendingLeave;
 
     internal ReorderList(Controls.ItemsControl list, ObservableCollection<T> rows,
-        Func<Wpf.IDataObject, T?> readSource, Action<T, T, bool> saveMove, bool scrollAtEdge = false)
+        Func<Wpf.IDataObject, T?> readSource, Action<T, T, bool> saveMove, bool scrollAtEdge = false,
+        Func<T, T, bool>? sameGroup = null)
     {
         this.list = list;
         this.rows = rows;
         this.readSource = readSource;
         this.saveMove = saveMove;
+        this.sameGroup = sameGroup;
         if (scrollAtEdge)
         {
             scrollTimer = new DispatcherTimer(DispatcherPriority.Input, list.Dispatcher) { Interval = TimeSpan.FromMilliseconds(25) };
@@ -207,7 +210,7 @@ internal sealed class ReorderList<T> where T : ReorderRow
     private bool PreviewAt(T source, Wpf.Point point, FrameworkElement panel)
     {
         int from = rows.IndexOf(source), target = TargetAt(point, panel, out bool after);
-        if (target < 0 || Slot(from) is not { } slot) return false;
+        if (target < 0 || Slot(from) is not { } slot || sameGroup?.Invoke(source, rows[target]) == false) return false;
         if (!ReferenceEquals(source, preview))
         {
             ClearPreview();
@@ -216,6 +219,15 @@ internal sealed class ReorderList<T> where T : ReorderRow
         }
         double handleY = dragging && ReferenceEquals(pressed, source) ? grabOffset : slot.ActualHeight / 2;
         double top = Math.Clamp(point.Y - handleY, 0, Math.Max(0, panel.ActualHeight - slot.ActualHeight));
+        // Keep the lifted card inside its section even when the pointer is near the boundary.
+        if (sameGroup != null && Slot(target) is { } targetSlot)
+        {
+            double targetTop = targetSlot.TranslatePoint(default, panel).Y;
+            if (target > 0 && !sameGroup(source, rows[target - 1]))
+                top = Math.Max(top, targetTop);
+            if (target + 1 < rows.Count && !sameGroup(source, rows[target + 1]))
+                top = Math.Min(top, targetTop + targetSlot.ActualHeight - slot.ActualHeight);
+        }
         source.SetOffset(top - slot.TranslatePoint(default, panel).Y, animate: false);
         int destination = Destination(from, target, after);
         if (destination == previewIndex) return true;
@@ -259,7 +271,7 @@ internal sealed class ReorderList<T> where T : ReorderRow
         }
         scroller.ScrollToVerticalOffset(scroller.VerticalOffset + step);
         scroller.UpdateLayout();
-        PreviewAt(preview, viewport.TranslatePoint(pointerInViewport, panel), panel);
+        if (!PreviewAt(preview, viewport.TranslatePoint(pointerInViewport, panel), panel)) ClearPreview();
     }
 
     internal void Leave()
@@ -292,18 +304,18 @@ internal sealed class ReorderList<T> where T : ReorderRow
         var source = readSource(e.Data);
         bool after = false;
         int target = ItemsPanel is { } panel && InViewport(e, panel) ? TargetAt(e.GetPosition(panel), panel, out after) : -1;
-        bool valid = source != null && target >= 0;
-        if (valid) Move(source!, rows[target], after);
-        else ClearPreview();
+        bool valid = source != null && target >= 0 && Move(source, rows[target], after);
+        if (!valid) ClearPreview();
         e.Effects = valid ? Wpf.DragDropEffects.Move : Wpf.DragDropEffects.None;
         e.Handled = true;
     }
 
-    internal void Move(T source, T target, bool after)
+    internal bool Move(T source, T target, bool after)
     {
         int from = rows.IndexOf(source), to = rows.IndexOf(target);
         int destination = Destination(from, to, after);
-        if (from < 0 || to < 0 || from == destination) { ClearPreview(); return; }
+        if (from < 0 || to < 0 || sameGroup?.Invoke(source, target) == false) return false;
+        if (from == destination) { ClearPreview(); return true; }
 
         var positions = new Dictionary<T, double>();
         // A fast reversal can leave rows animating outside the final range.
@@ -322,5 +334,6 @@ internal sealed class ReorderList<T> where T : ReorderRow
                     rows[i].SetOffset(0, animate: true, start: y - slot.TranslatePoint(default, list).Y);
         }
         finally { Moving = false; }
+        return true;
     }
 }

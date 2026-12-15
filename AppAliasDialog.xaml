@@ -1,0 +1,24 @@
+<local:GlassDialog x:Class="AudioSwitcher.AppAliasDialog" x:ClassModifier="internal"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:AudioSwitcher"
+    Title="修改备注名" Width="425">
+    <StackPanel>
+        <DockPanel Margin="0,0,0,14">
+            <TextBlock Text="原名" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <TextBlock x:Name="OriginalName" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        </DockPanel>
+        <Label Content="备注名" Target="{Binding ElementName=AliasInput}" Padding="0" Margin="0,0,0,7"
+               Foreground="{StaticResource Ink}" FontWeight="SemiBold"/>
+        <TextBox x:Name="AliasInput" Style="{StaticResource GlassTextBox}"
+                 AutomationProperties.Name="备注名" AutomationProperties.AutomationId="AppAliasInput"/>
+        <TextBlock Text="留空并保存可恢复原名。" Style="{StaticResource Caption}" Margin="0,7,0,0"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+            <Button Style="{StaticResource PrimaryButton}" Content="保存" IsDefault="True"
+                    Click="Confirm" AutomationProperties.AutomationId="AppAliasConfirm"/>
+            <Button Style="{StaticResource QuietButton}" Content="取消" IsCancel="True" Margin="8,0,0,0"
+                    AutomationProperties.AutomationId="AppAliasCancel"/>
+        </StackPanel>
+    </StackPanel>
+</local:GlassDialog>

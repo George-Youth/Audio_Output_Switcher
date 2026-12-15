@@ -22,6 +22,7 @@ internal partial class RoutingPane : Controls.UserControl
     private readonly ReorderList<DeviceRow> reorder;
 
     internal Action<Action<SwitcherConfig>>? SaveEdit { get; set; }
+    internal Action<string>? EditAlias { get; set; }
 
     public RoutingPane()
     {
@@ -47,12 +48,12 @@ internal partial class RoutingPane : Controls.UserControl
         if (appKey is null) return;
 
         var sessions = view.Snapshot.Apps.Where(a => Ids.Equals(a.Key, appKey)).ToList();
-        AppTitle.Text = currentName;
-        AppTitle.ToolTip = appKey;
+        string? alias = config.AppAliases.GetValueOrDefault(appKey);
+        AppTitle.Text = alias ?? currentName;
+        AppTitle.ToolTip = alias is null ? appKey : $"{alias}\n{appKey}";
         AppIcon.Source = icon;
         GenericIcon.Visibility = icon is null ? Visibility.Visible : Visibility.Hidden;
-        StateLabel.Text = sessions.Any(s => s.IsActive && s.DeviceId.Length > 0)
-            ? "正在播放" : sessions.Count > 0 ? "运行中" : "未运行";
+        StateLabel.Text = AppListOrder.Label(AppListOrder.Activity(sessions));
         RouteStatus.Text = view.Status.TryGetValue(appKey, out var status) && status != "等待应用运行" ? status : "";
         var options = UiDevices.Options(config, view);
         var byId = options.ToDictionary(d => d.Id, Ids);
@@ -135,7 +136,12 @@ internal partial class RoutingPane : Controls.UserControl
 
     private void ResetApp(object sender, RoutedEventArgs e)
     {
-        if (currentKey is { } key) ResetAppConfiguration(key, currentName);
+        if (currentKey is { } key) ResetAppConfiguration(key, AppTitle.Text);
+    }
+
+    private void EditCurrentAlias(object sender, RoutedEventArgs e)
+    {
+        if (currentKey is { } key) EditAlias?.Invoke(key);
     }
 
     internal void ResetAppConfiguration(string key, string name)

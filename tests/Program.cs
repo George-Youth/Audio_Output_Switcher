@@ -201,6 +201,7 @@ internal static class Program
             settings.SpeakerId = "Speaker";
             settings.KnownDevices["Speaker"] = "原装扬声器";
             settings.DeviceVolumes["Speaker"] = 0;
+            settings.AppAliases[@"C:\Apps\音乐.exe"] = "背景音乐";
             settings.Rules[@"C:\Apps\音乐.exe"] = new AppRule
             {
                 Name = "音乐", Priority = ["USB", "SPEAKER"],
@@ -210,7 +211,8 @@ internal static class Program
             var loaded = store.Read();
             var rule = loaded.Rules[@"c:\apps\音乐.exe"];
             if (loaded.MinimizeToTrayOnClose || loaded.SpeakerId != "Speaker" || loaded.KnownDevices["speaker"] != "原装扬声器" ||
-                loaded.DeviceVolumes["speaker"] != 0 || rule.Volumes["usb"] != 35 ||
+                loaded.DeviceVolumes["speaker"] != 0 || rule.Volumes["usb"] != 35 || rule.Name != "音乐" ||
+                loaded.AppAliases.GetValueOrDefault(@"c:\apps\音乐.exe") != "背景音乐" ||
                 !rule.Priority.SequenceEqual(["USB", "SPEAKER"]))
                 throw new InvalidDataException("Settings round-trip failed.");
             loaded.DeviceVolumes["Speaker"] = 60;
@@ -219,7 +221,9 @@ internal static class Program
                 throw new InvalidDataException("Could not replace saved settings.");
             var copy = loaded.Copy();
             copy.Rules.Clear();
-            if (loaded.Rules.Count != 1) throw new InvalidDataException("An editable copy changed the original.");
+            copy.AppAliases.Clear();
+            if (loaded.Rules.Count != 1 || loaded.AppAliases.Count != 1)
+                throw new InvalidDataException("An editable copy changed the original.");
             CheckAppOrder(store, path);
             File.WriteAllText(path, "{");
             try { _ = store.Read(); }
@@ -239,8 +243,9 @@ internal static class Program
         var config = store.Read();
         if (!config.MinimizeToTrayOnClose)
             throw new InvalidDataException("A configuration without a close preference must keep closing to the tray.");
-        if (config.AppOrder.Count != 0 || config.Rules["browser"].Priority.Single() != "USB")
-            throw new InvalidDataException("Could not load app rules saved before sidebar ordering.");
+        if (config.AppAliases.Count != 0 || config.AppOrder.Count != 0 || config.PinnedApps.Count != 0 ||
+            config.Rules["browser"].Priority.Single() != "USB")
+            throw new InvalidDataException("Could not load app rules saved before sidebar ordering and aliases.");
 
         AppListOrder.Move(config, ["Player", "Meeting", "Browser"], "BROWSER", 0);
         store.Write(config);

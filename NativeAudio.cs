@@ -34,7 +34,7 @@ internal sealed class WindowsAudioBackend : IAudioBackend
         }
     }
 
-    public AudioSnapshot Scan(IReadOnlyCollection<string> configuredKeys)
+    public AudioSnapshot Scan(IReadOnlyCollection<string> configuredKeys, IEnumerable<string>? listKeys = null)
     {
         var devices = new List<AudioDevice>();
         var apps = new List<AudioApp>();
@@ -87,7 +87,7 @@ internal sealed class WindowsAudioBackend : IAudioBackend
         }
         finally { Marshal.ReleaseComObject(endpoints); }
 
-        AddConfiguredProcesses(keys, apps, identities);
+        AddConfiguredProcesses(keys, listKeys, apps, identities);
         _observedKeys.Clear();
         foreach (var app in apps) _observedKeys[app.Pid] = app.Key;
         var warning = warnings.Count == 0 ? null : string.Join("；", warnings) + "。请在当前登录用户的桌面运行，并检查设备连接和 Windows 音频服务。";
@@ -231,11 +231,14 @@ internal sealed class WindowsAudioBackend : IAudioBackend
         return percent / 100f;
     }
 
-    private void AddConfiguredProcesses(HashSet<string> keys, List<AudioApp> apps,
+    private void AddConfiguredProcesses(HashSet<string> keys, IEnumerable<string>? listKeys, List<AudioApp> apps,
         Dictionary<uint, AppIdentity?> identities)
     {
         // Policy is persisted per application. One PID suffices for applications without a session.
         var missing = new HashSet<string>(keys, StringComparer.OrdinalIgnoreCase);
+        // List preferences can also identify a running app, but must never change
+        // which audio rule wins when its executable has a packaged identity.
+        if (listKeys != null) missing.UnionWith(listKeys);
         missing.ExceptWith(apps.Select(a => a.Key));
         if (missing.Count == 0) return;
         var exeNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

@@ -33,6 +33,25 @@
     <Style x:Key="Caption" TargetType="TextBlock">
         <Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{StaticResource Muted}"/>
     </Style>
+    <Style x:Key="AppStateLabel" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="FontWeight" Value="Medium"/>
+        <Setter Property="Foreground" Value="#5D626B"/>
+        <Style.Triggers>
+            <Trigger Property="Text" Value="运行中"><Setter Property="Foreground" Value="#805E00"/></Trigger>
+            <Trigger Property="Text" Value="播放中"><Setter Property="Foreground" Value="#007B32"/></Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="AppStateDot" TargetType="Ellipse">
+        <Setter Property="Width" Value="7"/>
+        <Setter Property="Height" Value="7"/>
+        <Setter Property="Margin" Value="0,0,5,0"/>
+        <Setter Property="Fill" Value="#8B919C"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding}" Value="运行中"><Setter Property="Fill" Value="#F2C000"/></DataTrigger>
+            <DataTrigger Binding="{Binding}" Value="播放中"><Setter Property="Fill" Value="#0BC45A"/></DataTrigger>
+        </Style.Triggers>
+    </Style>
     <Style x:Key="QuietButton" TargetType="Button">
         <Setter Property="Foreground" Value="{StaticResource Ink}"/>
         <Setter Property="Background" Value="#B8FFFFFF"/>
@@ -71,6 +90,26 @@
         <Setter Property="Padding" Value="4"/><Setter Property="MinWidth" Value="34"/>
         <Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/>
         <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+    </Style>
+    <DataTemplate x:Key="AppAliasIcon">
+        <Path x:Name="Glyph" Width="12" Height="12" Stretch="Uniform" Opacity="0.5"
+              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}"
+              StrokeThickness="1" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+              Data="M6.3,2.5 H1.5 Q0.5,2.5 0.5,3.5 V10.5 Q0.5,11.5 1.5,11.5 H8.5 Q9.5,11.5 9.5,10.5 V5.7
+                    M4.1,7.9 L4.7,5.7 9.7,0.7 Q10.1,0.3 10.5,0.7 L11.3,1.5 Q11.7,1.9 11.3,2.3 L6.3,7.3 Z"/>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Control}}" Value="True">
+                <Setter TargetName="Glyph" Property="Opacity" Value="1"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+    <Style x:Key="AppAliasButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+        <Setter Property="ContentTemplate" Value="{StaticResource AppAliasIcon}"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="MinWidth" Value="24"/><Setter Property="MinHeight" Value="24"/>
+        <Setter Property="Margin" Value="3,0,0,0"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="AutomationProperties.Name" Value="修改备注名"/>
     </Style>
     <Style x:Key="PopupSurface" TargetType="ContentControl">
         <Setter Property="Background" Value="{StaticResource Glass}"/>

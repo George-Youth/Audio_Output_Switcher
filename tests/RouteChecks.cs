@@ -13,10 +13,26 @@ internal static class RouteChecks
     {
         MasterVolumeDefaultsAndReset();
         RoutesAndVolumesFollowDeviceChanges();
+        PinOnlyTracksSilentProcesses();
         OfflineSpeakerAndUnknownSpeaker();
         ManualSelectionExpiresOnConfirmedDisconnect();
         MultipleSpeakerCandidatesRequireSelection();
         FailuresRetryAndDoNotBlockOtherProcesses();
+    }
+
+    private static void PinOnlyTracksSilentProcesses()
+    {
+        var config = new SwitcherConfig { PinnedApps = [new(Silent.Key, Silent.Name)] };
+        var backend = new FakeAudio { Snapshot = new([Speaker], [Silent]) };
+        var engine = new RouteEngine();
+        var view = engine.Reconcile(backend, config);
+        Check(backend.ScannedKeys.Contains(Silent.Key) && view.Snapshot.Apps.Contains(Silent) &&
+            backend.RouteWrites.Count == 0 && config.Rules.Count == 0,
+            "仅置顶的应用应能识别运行状态，且不为静默进程写入输出策略");
+
+        backend.Snapshot = new([Speaker], [Silent with { DeviceId = Speaker.Id, IsActive = true }]);
+        engine.Reconcile(backend, config);
+        Check(backend.Routes[Silent.Pid] == Speaker.Id, "仅置顶的应用开始播放后应使用正常的默认输出规则");
     }
 
     private static void MasterVolumeDefaultsAndReset()
@@ -227,11 +243,11 @@ internal static class RouteChecks
         public bool FailDeviceVolume { get; set; }
         public bool FailScan { get; set; }
 
-        public AudioSnapshot Scan(IReadOnlyCollection<string> configuredKeys)
+        public AudioSnapshot Scan(IReadOnlyCollection<string> configuredKeys, IEnumerable<string> listKeys)
         {
             if (FailScan)
                 throw new InvalidOperationException("Audio service stopped");
-            ScannedKeys = configuredKeys.ToHashSet();
+            ScannedKeys = configuredKeys.Concat(listKeys).ToHashSet();
             return Snapshot;
         }
 

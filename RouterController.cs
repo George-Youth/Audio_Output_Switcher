@@ -10,6 +10,7 @@ internal sealed class RouterController : IDisposable
     private SwitcherConfig config;
     private RouterView view;
     private long revision;
+    private long scanId;
     private readonly HashSet<string> pendingVolumeChanges = new(StringComparer.OrdinalIgnoreCase);
     private volatile Control? worker;
     private int refreshPosted;
@@ -107,7 +108,8 @@ internal sealed class RouterController : IDisposable
             try
             {
                 // Recheck after confirmation and commit on the audio thread before another scan.
-                var snapshot = backend?.Scan(Config.Rules.Keys);
+                var current = Config;
+                var snapshot = backend?.Scan(current.Rules.Keys, current.AppListKeys());
                 if (snapshot is not { DevicesComplete: true } ||
                     snapshot.Devices.Any(device => StringComparer.OrdinalIgnoreCase.Equals(device.Id, id))) return false;
                 lock (gate)
@@ -121,6 +123,16 @@ internal sealed class RouterController : IDisposable
             }
             finally { Refresh(); }
         });
+    }
+
+    internal long RequestFreshScan()
+    {
+        // A scan already in progress may have read the sessions before the click.
+        lock (gate)
+        {
+            Refresh();
+            return scanId + 1;
+        }
     }
 
     public void Refresh()
@@ -165,6 +177,7 @@ internal sealed class RouterController : IDisposable
         {
             Interlocked.Exchange(ref refreshPosted, 0);
             if (stopped) return;
+            scanId++;
             foreach (var id in pendingVolumeChanges) engine.InvalidateDeviceVolume(id);
             pendingVolumeChanges.Clear();
             next = config.Copy();
@@ -184,7 +197,7 @@ internal sealed class RouterController : IDisposable
             {
                 // A save during enumeration already queued a pass with the newer rules.
                 if (stopped || revision != version) return;
-                view = result;
+                view = result with { ScanId = scanId };
                 if (config.SpeakerId != next.SpeakerId || config.KnownDevices.Count != next.KnownDevices.Count ||
                     next.KnownDevices.Any(pair => config.KnownDevices.GetValueOrDefault(pair.Key) != pair.Value))
                 {

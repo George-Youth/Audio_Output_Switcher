@@ -52,7 +52,12 @@ internal partial class ShellView
     private void SaveAppMove(AppRow source, AppRow target, bool after)
     {
         int destination = ReorderList<AppRow>.Destination(rows.IndexOf(source), rows.IndexOf(target), after);
-        var keys = rows.Select(row => row.Key).ToArray();
-        Save(config => AppListOrder.Move(config, keys, source.Key, destination));
+        var keys = rows.Where(row => row.IsPinned == source.IsPinned).Select(row => row.Key).ToArray();
+        if (!source.IsPinned) destination -= rows.Count - keys.Length;
+        SaveChanges(() =>
+        {
+            router.Save(config => appOrder.SaveMove(config, keys, source.Key, destination));
+            appOrder.ClearOverride(source.IsPinned);
+        });
     }
 }

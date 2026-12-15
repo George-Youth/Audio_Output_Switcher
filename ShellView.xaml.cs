@@ -20,8 +20,10 @@ internal partial class ShellView : Controls.UserControl
     public static readonly DependencyProperty IsSidebarExpandedProperty = IsSidebarExpandedPropertyKey.DependencyProperty;
     public bool IsSidebarExpanded => (bool)GetValue(IsSidebarExpandedProperty);
     private readonly ObservableCollection<AppRow> rows = [];
+    private readonly AppListOrder appOrder = new();
     private readonly ReorderList<AppRow> appReorder;
     private bool showingSettings, rendering, renderPosted;
+    private long? sortAfterScan;
     private string? preferredKey;
     private DateTime savedAt;
 
@@ -30,10 +32,15 @@ internal partial class ShellView : Controls.UserControl
         this.router = router;
         InitializeComponent();
         Apps.ItemsSource = rows;
-        appReorder = new ReorderList<AppRow>(Apps, rows, ReadDraggedApp, SaveAppMove, scrollAtEdge: true);
+        appReorder = new ReorderList<AppRow>(Apps, rows, ReadDraggedApp, SaveAppMove, scrollAtEdge: true,
+            sameGroup: (source, target) => source.IsPinned == target.IsPinned);
         Apps.AddHandler(Mouse.LostMouseCaptureEvent,
             new System.Windows.Input.MouseEventHandler((_, _) => appReorder.ReleasePress()), true);
         Routing.SaveEdit = Save;
+        Routing.EditAlias = key =>
+        {
+            if (rows.FirstOrDefault(row => Keys.Equals(row.Key, key)) is { } row) EditAppAlias(row);
+        };
         Settings.SaveEdit = Save;
         Settings.SetDefaultDevice = id => SaveChanges(() => router.SetDefaultDevice(id));
         Settings.SetMasterVolume = (id, value) => SaveChanges(() => router.SetMasterVolume(id, value));
@@ -51,16 +58,18 @@ internal partial class ShellView : Controls.UserControl
     {
         public string Key { get; } = key;
         public ImageSource Icon { get; } = icon;
+        public string OriginalName { get; private set; } = "";
         public string Name { get; private set; } = "";
         public string State { get; private set; } = "";
-        public MediaBrush Dot { get; private set; } = System.Windows.Media.Brushes.DarkGray;
+        public bool IsPinned { get; private set; }
 
-        internal void Update(string name, string state, MediaBrush dot)
+        internal void Update(string originalName, string name, string state, bool isPinned)
         {
-            if (Name == name && State == state && Dot == dot) return;
+            if (OriginalName == originalName && Name == name && State == state && IsPinned == isPinned) return;
+            OriginalName = originalName;
             Name = name;
             State = state;
-            Dot = dot;
+            IsPinned = isPinned;
             Changed();
         }
     }
@@ -79,28 +88,34 @@ internal partial class ShellView : Controls.UserControl
             Footer.Text = view.Error ?? $"{saved}{view.Snapshot.Devices.Count} 个在线输出设备{appCount}";
             Footer.ToolTip = Footer.Text;
             FooterDot.Fill = view.Error == null ? System.Windows.Media.Brushes.SeaGreen : System.Windows.Media.Brushes.DarkOrange;
+            var live = view.Snapshot.Apps.ToLookup(app => app.Key, Keys);
+            var activity = live.ToDictionary(group => group.Key, group => AppListOrder.Activity(group), Keys);
+            if (view.HasCurrentDeviceList && view.Snapshot.DevicesComplete && appReorder.ActiveSource == null)
+            {
+                bool sort = view.ScanId >= sortAfterScan;
+                appOrder.Observe(activity, config, sort ? rows.Select(row => row.Key) : null);
+                if (sort) sortAfterScan = null;
+            }
             if (showingSettings)
             {
                 Settings.Bind(view, config);
                 return;
             }
 
-            var live = view.Snapshot.Apps.GroupBy(a => a.Key, Keys).ToDictionary(g => g.Key, g => g.ToList(), Keys);
             var byKey = rows.ToDictionary(row => row.Key, Keys);
-            var ranks = config.AppOrder.Select((key, index) => (key, index)).ToDictionary(p => p.key, p => p.index, Keys);
-            var next = live.Keys.Concat(config.Rules.Keys).Distinct(Keys).Select(key =>
+            var pins = config.PinnedApps.ToDictionary(app => app.Key, Keys);
+            var ranks = appOrder.Ranks(config);
+            var next = activity.Keys.Concat(config.Rules.Keys).Concat(pins.Keys).Distinct(Keys).Select(key =>
             {
-                var sessions = live.GetValueOrDefault(key);
-                string name = config.Rules.GetValueOrDefault(key)?.Name ?? sessions?.FirstOrDefault()?.Name ?? key;
-                bool active = sessions?.Any(s => s.IsActive && !string.IsNullOrEmpty(s.DeviceId)) == true;
-                string state = active ? "播放中" : sessions != null ? "运行中" : "未运行";
-                var dot = active ? System.Windows.Media.Brushes.SeaGreen : sessions != null
-                    ? (MediaBrush)FindResource("Accent") : System.Windows.Media.Brushes.DarkGray;
-                var row = byKey.GetValueOrDefault(key) ?? new AppRow(key, AppIcons.Get(key, name, sessions?.FirstOrDefault()?.Pid));
-                row.Update(name, state, dot);
+                var session = live[key].FirstOrDefault();
+                var pin = pins.GetValueOrDefault(key);
+                string name = config.Rules.GetValueOrDefault(key)?.Name ?? session?.Name ?? pin?.Name ?? key;
+                var row = byKey.GetValueOrDefault(key) ?? new AppRow(key, AppIcons.Get(key, name, session?.Pid));
+                row.Update(name, config.AppAliases.GetValueOrDefault(key) ?? name,
+                    AppListOrder.Label(activity.GetValueOrDefault(key)), pin != null);
                 return row;
             }).OrderBy(a => ranks.GetValueOrDefault(a.Key, int.MaxValue))
-              .ThenByDescending(a => live.ContainsKey(a.Key)).ThenBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)
+              .ThenByDescending(a => activity.ContainsKey(a.Key)).ThenBy(a => a.OriginalName, StringComparer.CurrentCultureIgnoreCase)
               .ThenBy(a => a.Key, Keys).ToArray();
 
             string? key = preferredKey ?? (Apps.SelectedItem as AppRow)?.Key;
@@ -128,7 +143,7 @@ internal partial class ShellView : Controls.UserControl
             if (!Equals(Apps.SelectedItem, selected)) Apps.SelectedItem = selected;
             AppCount.Text = rows.Count.ToString();
             EmptyList.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            Routing.Bind(selected?.Key, selected?.Name, selected?.Icon, view, config);
+            Routing.Bind(selected?.Key, selected?.OriginalName, selected?.Icon, view, config);
         }
         finally { rendering = false; }
     }
@@ -207,6 +222,25 @@ internal partial class ShellView : Controls.UserControl
         Render();
     }
 
+    private void EditRowAlias(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: AppRow row }) EditAppAlias(row);
+    }
+
+    private void EditAppAlias(AppRow row)
+    {
+        string? previous = router.Config.AppAliases.GetValueOrDefault(row.Key);
+        var dialog = new AppAliasDialog(row.OriginalName, previous);
+        dialog.AttachOwner(this);
+        if (dialog.ShowDialog() != true || dialog.Alias == (previous ?? "")) return;
+        string alias = dialog.Alias;
+        Save(config =>
+        {
+            if (alias.Length == 0) config.AppAliases.Remove(row.Key);
+            else config.AppAliases[row.Key] = alias;
+        });
+    }
+
     private void AddAppClick(object sender, RoutedEventArgs e)
     {
         var dialog = new AddAppDialog();
@@ -227,5 +261,5 @@ internal partial class ShellView : Controls.UserControl
 
     private void SettingsClick(object sender, RoutedEventArgs e) => Navigate(true);
     private void HomeClick(object sender, RoutedEventArgs e) => Navigate(false);
-    private void RefreshClick(object sender, RoutedEventArgs e) => router.Refresh();
+    private void RefreshClick(object sender, RoutedEventArgs e) => sortAfterScan = router.RequestFreshScan();
 }

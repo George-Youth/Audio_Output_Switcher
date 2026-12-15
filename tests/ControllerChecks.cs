@@ -133,7 +133,7 @@ internal static class ControllerChecks
             if (notify) DevicesChanged!();
         }
 
-        public AudioSnapshot Scan(IReadOnlyCollection<string> keys) =>
+        public AudioSnapshot Scan(IReadOnlyCollection<string> keys, IEnumerable<string> listKeys) =>
             new(connected ? [Speaker, Usb with { Volume = UsbVolume }] : [Speaker], [new(2, "player", "播放器", "speaker", 50)]);
         public string? GetRoute(uint pid) => Target;
         public void SetRoute(uint pid, string endpointId) => Target = endpointId;

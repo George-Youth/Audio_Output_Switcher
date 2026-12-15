@@ -2,18 +2,20 @@ namespace AudioSwitcher;
 
 internal sealed record AudioDevice(string Id, string Name, bool IsSpeakers, bool IsDefault, int Volume = -1);
 internal sealed record AudioApp(uint Pid, string Key, string Name, string DeviceId, int Volume, bool IsActive = true);
+internal sealed record PinnedApp(string Key, string Name);
 internal sealed record AudioSnapshot(IReadOnlyList<AudioDevice> Devices, IReadOnlyList<AudioApp> Apps,
     string? Warning = null, bool DevicesComplete = true);
 internal sealed record RouterView(AudioSnapshot Snapshot, string? SpeakerId,
     IReadOnlyDictionary<string, string> Status, string? Error)
 {
+    internal long ScanId { get; init; }
     public bool HasCurrentDeviceList { get; init; }
     public bool CanForgetDevices => HasCurrentDeviceList && Snapshot.DevicesComplete;
 }
 
 internal interface IAudioBackend : IDisposable
 {
-    AudioSnapshot Scan(IReadOnlyCollection<string> configuredKeys);
+    AudioSnapshot Scan(IReadOnlyCollection<string> configuredKeys, IEnumerable<string> listKeys);
     void SetRoute(uint pid, string endpointId);
     string? GetRoute(uint pid);
     void SetSessionVolume(string deviceId, uint pid, int percent);
@@ -34,10 +36,15 @@ internal sealed class SwitcherConfig
     public string? SpeakerId { get; set; }
     public Dictionary<string, string> KnownDevices { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, AppRule> Rules { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string> AppAliases { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public List<PinnedApp> PinnedApps { get; set; } = [];
     public List<string> AppOrder { get; set; } = [];
     public Dictionary<string, int> DeviceVolumes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     internal int GetMasterVolume(string id) => DeviceVolumes.GetValueOrDefault(id, DefaultDeviceVolume);
+
+    internal IEnumerable<string> AppListKeys() =>
+        PinnedApps.Select(app => app.Key).Concat(AppOrder).Concat(AppAliases.Keys);
 
     internal bool ReferencesDevice(string id) =>
         KnownDevices.ContainsKey(id) || DeviceVolumes.ContainsKey(id) || StringComparer.OrdinalIgnoreCase.Equals(SpeakerId, id) ||
@@ -68,6 +75,11 @@ internal sealed class SwitcherConfig
         };
         copy.AppOrder.AddRange((AppOrder ?? []).Where(key => !string.IsNullOrWhiteSpace(key))
             .Distinct(StringComparer.OrdinalIgnoreCase));
+        copy.PinnedApps.AddRange((PinnedApps ?? []).Where(app => !string.IsNullOrWhiteSpace(app?.Key))
+            .DistinctBy(app => app.Key, StringComparer.OrdinalIgnoreCase));
+        foreach (var (key, alias) in AppAliases ?? [])
+            if (!string.IsNullOrWhiteSpace(key) && !string.IsNullOrWhiteSpace(alias))
+                copy.AppAliases[key] = alias.Trim();
         foreach (var (id, name) in KnownDevices)
             copy.KnownDevices[id] = string.IsNullOrWhiteSpace(name) ? id : name;
         CopyVolumes(DeviceVolumes, copy.DeviceVolumes);

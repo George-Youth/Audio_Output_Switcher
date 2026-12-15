@@ -31,14 +31,22 @@
                         </Grid>
                     </Border>
                     <StackPanel Grid.Column="1" Margin="15,0,0,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="AppTitle" FontSize="25" FontWeight="SemiBold" Foreground="{StaticResource Ink}" TextTrimming="CharacterEllipsis"/>
+                        <Grid HorizontalAlignment="Left">
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <TextBlock x:Name="AppTitle" FontSize="25" FontWeight="SemiBold" Foreground="{StaticResource Ink}" TextTrimming="CharacterEllipsis"/>
+                            <Button Grid.Column="1" Style="{StaticResource AppAliasButton}" Click="EditCurrentAlias"
+                                    Width="30" Height="30" AutomationProperties.AutomationId="RouteEditAlias">
+                                <Button.ToolTip><ToolTip Style="{StaticResource {x:Type ToolTip}}" Content="修改备注名"/></Button.ToolTip>
+                            </Button>
+                        </Grid>
                         <WrapPanel Margin="0,5,0,0">
-                            <Border Background="{StaticResource SoftAccent}" CornerRadius="8" Padding="8,2" Margin="0,0,8,1">
-                                <StackPanel Orientation="Horizontal">
-                                    <Ellipse Width="6" Height="6" Margin="0,0,5,0" Fill="{StaticResource Accent}"/>
-                                    <TextBlock x:Name="StateLabel" FontSize="11" Foreground="{StaticResource Accent}"/>
+                            <Grid Margin="0,0,8,1">
+                                <Border Background="{Binding Fill, ElementName=StateDot}" CornerRadius="8" Opacity="0.12"/>
+                                <StackPanel Orientation="Horizontal" Margin="8,2">
+                                    <Ellipse x:Name="StateDot" Style="{StaticResource AppStateDot}" DataContext="{Binding Text, ElementName=StateLabel}"/>
+                                    <TextBlock x:Name="StateLabel" Style="{StaticResource AppStateLabel}"/>
                                 </StackPanel>
-                            </Border>
+                            </Grid>
                             <TextBlock x:Name="RouteStatus" Style="{StaticResource Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                         </WrapPanel>
                     </StackPanel>

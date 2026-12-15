@@ -14,7 +14,7 @@ internal sealed class RouteEngine
         AudioSnapshot snapshot;
         try
         {
-            snapshot = backend.Scan(config.Rules.Keys);
+            snapshot = backend.Scan(config.Rules.Keys, config.AppListKeys());
             ScanFailed = false;
         }
         catch (Exception ex)
@@ -58,6 +58,8 @@ internal sealed class RouteEngine
         foreach (var group in apps.GroupBy(app => app.Key, IdComparer))
         {
             config.Rules.TryGetValue(group.Key, out var rule);
+            // A saved list position or alias can identify a silent process before it has an audio session.
+            if (rule == null && group.All(app => string.IsNullOrEmpty(app.DeviceId))) continue;
             AudioDevice? preferred = null;
             if (rule != null)
             {

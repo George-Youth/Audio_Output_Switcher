@@ -6,7 +6,10 @@ namespace AudioSwitcher;
 
 internal partial class ShellView
 {
-    private sealed record AppMenuState(AppRow Row, bool CanMoveUp, bool CanMoveDown, bool CanReset);
+    private sealed record AppMenuState(AppRow Row, bool CanMoveUp, bool CanMoveDown, bool CanReset, bool Pinned)
+    {
+        public string PinLabel => Pinned ? "取消置顶" : "置顶";
+    }
     private Wpf.ContextMenu? openAppMenu;
 
     private void AppMenuRightDown(object sender, MouseButtonEventArgs e)
@@ -47,12 +50,30 @@ internal partial class ShellView
             menu.IsOpen = false;
             return;
         }
-        var state = new AppMenuState(row, index > 0, index + 1 < Apps.Items.Count, config.Rules.ContainsKey(row.Key));
+        bool up = index > 0 && rows[index - 1].IsPinned == row.IsPinned;
+        bool down = index + 1 < rows.Count && rows[index + 1].IsPinned == row.IsPinned;
+        var state = new AppMenuState(row, up, down, config.Rules.ContainsKey(row.Key), row.IsPinned);
         if (!state.Equals(menu.DataContext)) menu.DataContext = state;
+    }
+
+    private void ToggleMenuPin(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Wpf.MenuItem { DataContext: AppMenuState state } || !rows.Contains(state.Row)) return;
+        var row = state.Row;
+        Save(config =>
+        {
+            config.PinnedApps.RemoveAll(app => Keys.Equals(app.Key, row.Key));
+            if (!state.Pinned) config.PinnedApps.Insert(0, new PinnedApp(row.Key, row.OriginalName));
+        });
     }
 
     private void MoveMenuAppUp(object sender, RoutedEventArgs e) => MoveMenuApp(sender, -1);
     private void MoveMenuAppDown(object sender, RoutedEventArgs e) => MoveMenuApp(sender, 1);
+
+    private void EditMenuAlias(object sender, RoutedEventArgs e)
+    {
+        if (sender is Wpf.MenuItem { DataContext: AppMenuState state }) EditAppAlias(state.Row);
+    }
 
     private void MoveMenuApp(object sender, int step)
     {

@@ -96,7 +96,8 @@ internal static partial class UiChecks
             Snapshot(shell, "routing.png");
             CheckScrolling(shell, controller);
             CheckDragPreview(shell, controller, store);
-            CheckAppList(form, controller, store);
+            CheckAppList(form, controller, store, audio);
+            CheckAppAliases(shell, store);
             CheckAppPicker(shell, store);
             CheckErrorPrompt(shell);
 
@@ -575,14 +576,16 @@ internal static partial class UiChecks
         private readonly Dictionary<string, int> volumes = new() { ["speaker"] = 55, ["usb"] = 70 };
         internal volatile int PlayerUsbVolume = 42;
         internal volatile bool UsbConnected = true;
-        public AudioSnapshot Scan(IReadOnlyCollection<string> _)
+        internal volatile AudioApp[] ExtraApps = [];
+        public AudioSnapshot Scan(IReadOnlyCollection<string> _, IEnumerable<string> listKeys)
         {
             bool connected = UsbConnected;
             List<AudioDevice> devices = [new("speaker", "内置扬声器", true, true, volumes["speaker"])];
             if (connected) devices.Add(new("usb", "USB 耳机", false, false, volumes["usb"]));
             return new(devices,
                 [new(101, "player", "音乐播放器", connected ? "usb" : "", PlayerUsbVolume),
-                 new(102, "browser", "浏览器", "speaker", 80), new(103, "meeting", "会议", "speaker", 70, false)]);
+                 new(102, "browser", "浏览器", "speaker", 80), new(103, "meeting", "会议", "speaker", 70, false),
+                 ..ExtraApps]);
         }
         public string? GetRoute(uint pid) => routes.GetValueOrDefault(pid);
         public void SetRoute(uint pid, string endpointId) => routes[pid] = endpointId;
