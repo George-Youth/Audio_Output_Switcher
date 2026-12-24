@@ -7,6 +7,16 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        // The installer runs the published x64 apphost from its temporary folder.
+        // Probe the desktop runtime without touching audio, configuration or an existing instance.
+        if (args is ["--check-runtime"])
+        {
+            Environment.ExitCode = Environment.Version.Major == 10 &&
+                typeof(System.Windows.Application).Assembly.GetName().Version?.Major == 10 &&
+                typeof(Form).Assembly.GetName().Version?.Major == 10 ? 0 : 1;
+            return;
+        }
+
         ApplicationConfiguration.Initialize();
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
         {

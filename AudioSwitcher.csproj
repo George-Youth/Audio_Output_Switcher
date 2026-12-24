@@ -1,7 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net9.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Version>1.2.0</Version>
+    <!-- An upgrade may leave an older self-contained runtime beside the app. -->
+    <AppHostDotNetSearch Condition="'$(SelfContained)' != 'true'">EnvironmentVariable;Global</AppHostDotNetSearch>
     <UseWindowsForms>true</UseWindowsForms>
     <UseWPF>true</UseWPF>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>

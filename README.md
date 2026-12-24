@@ -4,8 +4,13 @@
 
 ## 安装与启动
 
-- **使用安装包**　在 Windows 11 x64 上运行 `AudioSwitcher-Setup-1.0.0-win-x64.exe`，按向导为当前用户安装，然后从开始菜单打开 **音频输出切换器**。安装包附带 .NET 桌面运行时，支持离线安装。卸载入口在 Windows **设置 → 应用 → 安装的应用**，卸载会保留个人配置。
-- **使用仓库源码**　在 Windows 11 上安装 .NET 9 SDK，在仓库根目录执行下面的 PowerShell 命令即可启动。如需生成可分发的安装文件，见[生成安装包](#生成安装包)。
+**使用在线安装包**　在 Windows 11 x64 上运行 `AudioSwitcher-Setup-1.2.0-win-x64-online.exe`。升级前请先从托盘退出旧版。安装完成后，可从开始菜单打开 **音频输出切换器**。
+
+- 已有可用的 **.NET 10 桌面运行时 (x64)** 时，安装程序会跳过下载，可以离线安装。
+- 缺少运行时时，安装程序会从微软下载约 57 MiB，校验 SHA-256 并请求管理员权限。安装完成后会重新检测，通过后才会安装应用。若下载失败，可手动安装[微软 .NET 10 Desktop Runtime (Windows x64)](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0) 后重试。
+- 应用仅为当前用户安装。在 Windows **设置 → 应用 → 安装的应用** 中卸载时，会保留个人配置和共享的 .NET 运行时。
+
+**使用仓库源码**　在 Windows 11 上安装 .NET 10 SDK，在仓库根目录执行下面的 PowerShell 命令即可启动。
 
 ```powershell
 dotnet run --project AudioSwitcher.csproj -c Release
@@ -55,23 +60,25 @@ dotnet run --project AudioSwitcher.csproj -c Release
 
 ## 开发与测试
 
-项目用 C# 编写，WPF 实现界面，Windows Forms 承载桌面窗口与托盘。普通构建的目标框架为 `net9.0-windows`。在仓库根目录运行以下命令，可以生成依赖框架的便携目录，并运行自动化检查。
+项目用 C# 编写，WPF 实现界面，Windows Forms 承载桌面窗口与托盘。主程序和测试项目均面向 `net10.0-windows`。在仓库根目录运行以下命令，可以生成依赖框架的便携目录，并运行自动化检查。
 
 ```powershell
-dotnet publish AudioSwitcher.csproj -c Release --self-contained false -o dist/AudioSwitcher
+dotnet publish AudioSwitcher.csproj -c Release -r win-x64 --self-contained false -o dist/AudioSwitcher
 dotnet run --project tests/AudioSwitcher.Checks.csproj -c Release
 ```
 
-分发便携版时需复制整个 `dist/AudioSwitcher` 目录，目标电脑需安装 .NET 9 桌面运行时。默认检查使用模拟音频设备验证双应用分流、设备断开和重连、音量恢复及配置存储。如需进一步验证，可在 Windows 桌面会话中运行以下命令。
+分发便携版时需复制整个 `dist/AudioSwitcher` 目录，目标电脑需安装 .NET 10 桌面运行时 (x64)。要生成在线安装包，请安装 Inno Setup 6.7.4（含简体中文语言文件），将 `ISCC.exe` 所在目录加入 PATH，然后运行 [`.\packaging\Build-Online.ps1`](packaging/Build-Online.ps1)。安装包输出到 `dist`。
+
+默认检查使用模拟音频设备验证双应用分流、设备断开和重连、音量恢复及配置存储。如需进一步验证，可在 Windows 桌面会话中运行以下命令。
 
 ```powershell
 # 使用临时配置验证界面、排序、音量和托盘操作
-.\tests\bin\Release\net9.0-windows\AudioSwitcher.Checks.exe --ui
+.\tests\bin\Release\net10.0-windows\AudioSwitcher.Checks.exe --ui
 
 # 查询真实设备、进程和输出策略
-.\tests\bin\Release\net9.0-windows\AudioSwitcher.Checks.exe --native
+.\tests\bin\Release\net10.0-windows\AudioSwitcher.Checks.exe --native
 
 # 使用静音流验证实际路由与音量，结束时恢复测试进程的设置
 # 有两个在线设备时，还会验证两个进程在不同设备上同时播放
-.\tests\bin\Release\net9.0-windows\AudioSwitcher.Checks.exe --native-route
+.\tests\bin\Release\net10.0-windows\AudioSwitcher.Checks.exe --native-route
 ```

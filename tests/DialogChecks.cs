@@ -122,8 +122,9 @@ internal static partial class UiChecks
         {
             // A real tray click arrives in a later Windows message, after the
             // hidden host has released focus and mouse capture.
-            Pump();
-            form.OpenTrayMenu();
+            Wait(() => !form.Visible && !form.ContainsFocus && !form.Capture && Mouse.Captured is null,
+                "The hidden form did not release focus and mouse capture.");
+            form.BeginInvoke(new Action(form.OpenTrayMenu));
             Wait(() => menu.IsOpen && menu.IsVisible, "The hidden form's tray menu did not open.");
             Assert(!form.Visible, "Opening the tray menu also reopened the main window.");
         }
