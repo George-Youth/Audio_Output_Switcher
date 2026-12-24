@@ -63,7 +63,7 @@ internal sealed class WindowsAudioBackend : IAudioBackend
                         warnings.Add($"无法读取设备名称或类型 (0x{ex.HResult:X8})");
                     }
                     devices.Add(new AudioDevice(id, name, speakers,
-                        string.Equals(id, defaultId, StringComparison.OrdinalIgnoreCase), ReadDeviceVolume(endpoint)));
+                        string.Equals(id, defaultId, StringComparison.OrdinalIgnoreCase)));
                     VisitSessions(endpoint, (pid, volume, active) =>
                     {
                         if (!identities.TryGetValue(pid, out var identity))
@@ -126,34 +126,6 @@ internal sealed class WindowsAudioBackend : IAudioBackend
             finally { AudioNative.PropVariantClear(ref form); }
         }
         finally { Marshal.ReleaseComObject(store); }
-    }
-
-    private static int ReadDeviceVolume(IMMDevice device)
-    {
-        try
-        {
-            var volume = Activate<IAudioEndpointVolume>(device);
-            try
-            {
-                volume.GetMasterVolumeLevelScalar(out var scalar);
-                return Percent(scalar);
-            }
-            finally { Marshal.ReleaseComObject(volume); }
-        }
-        catch (Exception ex) when (IsAudioInteropError(ex)) { return -1; }
-    }
-
-    public void SetDeviceVolume(string deviceId, int percent)
-    {
-        var scalar = ToScalar(percent);
-        _enumerator.GetDevice(deviceId, out var device);
-        try
-        {
-            var volume = Activate<IAudioEndpointVolume>(device);
-            try { volume.SetMasterVolumeLevelScalar(scalar, IntPtr.Zero); }
-            finally { Marshal.ReleaseComObject(volume); }
-        }
-        finally { Marshal.ReleaseComObject(device); }
     }
 
     public void SetSessionVolume(string deviceId, uint pid, int percent)
@@ -222,7 +194,7 @@ internal sealed class WindowsAudioBackend : IAudioBackend
         catch { Marshal.ReleaseComObject(value); throw; }
     }
 
-    private static int Percent(float level) => Math.Clamp((int)MathF.Round(level * 100), 0, 100);
+    private static int Percent(float level) => level <= 0 ? 0 : Math.Clamp((int)MathF.Round(level * 100), 1, 100);
 
     private static float ToScalar(int percent)
     {

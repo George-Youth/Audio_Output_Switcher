@@ -110,18 +110,6 @@ internal interface ISimpleAudioVolume
     void GetMasterVolume(out float volume);
 }
 
-[ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-internal interface IAudioEndpointVolume
-{
-    void RegisterControlChangeNotify(IntPtr callback);
-    void UnregisterControlChangeNotify(IntPtr callback);
-    void GetChannelCount(out uint channels);
-    void SetMasterVolumeLevel(float level, IntPtr context);
-    void SetMasterVolumeLevelScalar(float level, IntPtr context);
-    void GetMasterVolumeLevel(out float level);
-    void GetMasterVolumeLevelScalar(out float level);
-}
-
 internal static class AudioNative
 {
     [DllImport("ole32.dll", ExactSpelling = true)] internal static extern int PropVariantClear(ref PropVariant value);

@@ -13,14 +13,14 @@ internal partial class SettingsPane : Wpf.UserControl
     private bool binding;
     internal Action<Action<SwitcherConfig>>? SaveEdit { get; set; }
     internal Action<string?>? SetDefaultDevice { get; set; }
-    internal Action<string, int>? SetMasterVolume { get; set; }
+    internal Action<string, int>? SetDefaultVolume { get; set; }
     internal Action<string>? DeleteDevice { get; set; }
 
     public SettingsPane()
     {
         InitializeComponent();
         CloseBehavior.ItemsSource = new Choice<bool>[] { new(true, "最小化到托盘"), new(false, "退出程序") };
-        MasterDevices.ItemsSource = levels;
+        DefaultDevices.ItemsSource = levels;
         IsVisibleChanged += (_, _) => { if (IsVisible) ReadStartup(); };
     }
 
@@ -51,14 +51,14 @@ internal partial class SettingsPane : Wpf.UserControl
                 {
                     var id = device.Id;
                     row = new DeviceLevel(id);
-                    row.Editor.Edited += value => SetMasterVolume?.Invoke(id, value ?? SwitcherConfig.DefaultDeviceVolume);
+                    row.Editor.Edited += value => SetDefaultVolume?.Invoke(id, value ?? SwitcherConfig.DefaultDeviceVolume);
                     levels.Insert(i, row);
                 }
                 else if (levels.IndexOf(row) != i)
                 {
                     levels.Move(levels.IndexOf(row), i);
                 }
-                int volume = config.GetMasterVolume(device.Id);
+                int volume = config.GetDefaultVolume(device.Id);
                 row.Update(device, volume, view.CanForgetDevices);
             }
             while (levels.Count > devices.Count) levels.RemoveAt(levels.Count - 1);
@@ -83,7 +83,7 @@ internal partial class SettingsPane : Wpf.UserControl
     {
         if (sender is not Wpf.Button { DataContext: DeviceLevel { CanDelete: true } row }) return;
         if (!MessageDialog.Confirm(this, "删除离线设备",
-                $"删除「{row.Name}」并清除它的主音量及各应用中与它关联的优先级和音量？", "删除设备")) return;
+                $"删除「{row.Name}」并清除它的默认音量及各应用中与它关联的优先级和音量？", "删除设备")) return;
         if (!row.CanDelete || !levels.Contains(row)) return;
         row.Editor.FlushPending();
         DeleteDevice?.Invoke(row.Id);
@@ -140,7 +140,7 @@ internal partial class SettingsPane : Wpf.UserControl
         internal DeviceLevel(string id)
         {
             Id = id;
-            AutomationProperties.SetAutomationId(Editor, "MasterVolume:" + id);
+            AutomationProperties.SetAutomationId(Editor, "DefaultVolume:" + id);
         }
 
         internal void Update(DeviceChoice device, int volume, bool canForgetDevices)
@@ -151,7 +151,6 @@ internal partial class SettingsPane : Wpf.UserControl
                 PropertyChanged?.Invoke(this, new(nameof(Name)));
             }
             string status = device.Online ? "在线" : "离线";
-            if (device.Online && device.Volume >= 0) status += $" · 当前 {device.Volume}%";
             if (status != Status)
             {
                 Status = status;
@@ -163,7 +162,7 @@ internal partial class SettingsPane : Wpf.UserControl
                 CanDelete = canDelete;
                 PropertyChanged?.Invoke(this, new(nameof(CanDelete)));
             }
-            Editor.UpdateValue(volume, device.Volume, $"重置主音量为 {SwitcherConfig.DefaultDeviceVolume}%");
+            Editor.UpdateValue(volume, -1, $"重置默认音量为 {SwitcherConfig.DefaultDeviceVolume}%");
         }
     }
 }

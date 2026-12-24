@@ -43,7 +43,7 @@ internal partial class ShellView : Controls.UserControl
         };
         Settings.SaveEdit = Save;
         Settings.SetDefaultDevice = id => SaveChanges(() => router.SetDefaultDevice(id));
-        Settings.SetMasterVolume = (id, value) => SaveChanges(() => router.SetMasterVolume(id, value));
+        Settings.SetDefaultVolume = (id, value) => SaveChanges(() => router.SetDefaultVolume(id, value));
         Settings.DeleteDevice = DeleteOfflineDevice;
         SizeChanged += (_, e) =>
         {

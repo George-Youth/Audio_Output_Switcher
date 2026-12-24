@@ -68,21 +68,37 @@ internal static partial class UiChecks
             DropBefore(shell, "usb", "speaker");
             Wait(() => store.Read().Rules["player"].Priority.SequenceEqual(["usb", "speaker"]), "Dragging the device did not persist the order.");
 
-            Assert(!store.Read().Rules["player"].Volumes.ContainsKey("usb"), "The USB output already had an app volume.");
+            Assert(store.Read().Rules["player"].Volumes["usb"] == 50, "New USB output did not inherit the default.");
             ResetPlayerVolume(shell, store, "usb", 50);
             Wait(() => audio.PlayerUsbVolume == 50, "Reset did not apply to the player's active USB session.");
             var volume = ById<VolumeEditor>(shell, "RouteVolume_usb");
             var slider = ById<WC.Slider>(volume, "VolumeSlider");
+            var mute = ById<WC.Button>(volume, "ToggleMute");
+            var originalIcon = mute.Content;
+            Click(mute);
+            Wait(() => audio.PlayerUsbVolume == 0, "Mute did not silence the player's session.");
+            Assert(slider.Value == 50 && ById<WC.TextBox>(volume, "VolumeNumber").Text == "50" &&
+                !Equals(originalIcon, mute.Content) && store.Read().Rules["player"].MutedDevices.Contains("USB"),
+                "Mute did not preserve the displayed volume and persist its state.");
+            Click(mute);
+            Wait(() => audio.PlayerUsbVolume == 50, "Unmute did not restore the saved level.");
+            Click(mute);
+            Wait(() => audio.PlayerUsbVolume == 0, "Second mute failed.");
             slider.RaiseEvent(new WC.Primitives.DragStartedEventArgs(0, 0) { RoutedEvent = WC.Primitives.Thumb.DragStartedEvent });
-            slider.Value = 37;
+            slider.Value = 17;
+            Wait(() => audio.PlayerUsbVolume == 17, "Dragging did not immediately unmute.");
+            Assert(!Equals(originalIcon, mute.Content), "Volume icon did not follow the slider.");
             controller.Refresh();
             Pump();
             slider.Value = 34;
             slider.RaiseEvent(new WC.Primitives.DragCompletedEventArgs(0, 0, false) { RoutedEvent = WC.Primitives.Thumb.DragCompletedEvent });
             Wait(() => store.Read().Rules["player"].Volumes.GetValueOrDefault("usb") == 34, "The app slider did not automatically save.");
             var number = ById<WC.TextBox>(ById<VolumeEditor>(shell, "RouteVolume_usb"), "VolumeNumber");
+            Click(mute);
+            Wait(() => audio.PlayerUsbVolume == 0, "Mute before typing failed.");
             number.Focus();
             number.Text = "42";
+            Assert(!store.Read().Rules["player"].MutedDevices.Contains("usb"), "Typing did not immediately unmute.");
             controller.Refresh();
             Wait(() => store.Read().Rules["player"].Volumes.GetValueOrDefault("usb") == 42,
                 "The numeric draft was lost during refresh or did not automatically save.");
@@ -102,21 +118,21 @@ internal static partial class UiChecks
             CheckErrorPrompt(shell);
 
             Click(ById<WC.Primitives.ButtonBase>(shell, "OpenSettings"));
-            var master = ById<VolumeEditor>(shell, "MasterVolume:usb");
+            var master = ById<VolumeEditor>(shell, "DefaultVolume:usb");
             Assert(ById<WC.TextBox>(master, "VolumeNumber").Text == "50" &&
-                ById<WC.TextBox>(ById<VolumeEditor>(shell, "MasterVolume:monitor"), "VolumeNumber").Text == "50",
-                "An online or offline device without a saved master volume did not default to 50%.");
-            Assert(ById<WC.TextBox>(ById<VolumeEditor>(shell, "MasterVolume:speaker"), "VolumeNumber").Text == "23",
-                "The new default replaced an explicitly saved master volume.");
+                ById<WC.TextBox>(ById<VolumeEditor>(shell, "DefaultVolume:monitor"), "VolumeNumber").Text == "50",
+                "An online or offline device without a saved default volume did not default to 50%.");
+            Assert(ById<WC.TextBox>(ById<VolumeEditor>(shell, "DefaultVolume:speaker"), "VolumeNumber").Text == "23",
+                "The new default replaced an explicitly saved default volume.");
             ById<WC.Slider>(master, "VolumeSlider").Value = 61;
-            Wait(() => store.Read().DeviceVolumes.GetValueOrDefault("usb") == 61, "Master slider did not save.");
-            number = ById<WC.TextBox>(ById<VolumeEditor>(shell, "MasterVolume:usb"), "VolumeNumber");
+            Wait(() => store.Read().DeviceVolumes.GetValueOrDefault("usb") == 61, "Default slider did not save.");
+            number = ById<WC.TextBox>(ById<VolumeEditor>(shell, "DefaultVolume:usb"), "VolumeNumber");
             number.Focus();
             number.Text = "0";
             var defaults = ById<WC.ComboBox>(shell, "DefaultDevice");
             defaults.Focus();
             Wait(() => store.Read().DeviceVolumes.TryGetValue("usb", out var percent) && percent == 0,
-                "Master volume did not save zero on end of editing.");
+                "Default volume did not save zero on end of editing.");
             var startup = ById<W.FrameworkElement>(shell, "AutoStart");
             Assert(startup.IsEnabled, "Startup setting is unavailable.");
             CheckDefaultOutput(shell, defaults, controller, store, audio);
@@ -128,7 +144,7 @@ internal static partial class UiChecks
             Click(ById<WC.Button>(shell, "Home"));
             SelectApp(shell, "音乐播放器");
             Assert(ById<WC.Slider>(ById<VolumeEditor>(shell, "RouteVolume_usb"), "VolumeSlider").Value == 46,
-                "Changing the device's master volume overwrote a saved app volume before reset.");
+                "Changing the device's default volume overwrote a saved app volume before reset.");
             var priority = store.Read().Rules["player"].Priority;
             ResetPlayerVolume(shell, store, "usb", 0);
             var reset = store.Read();
@@ -136,11 +152,11 @@ internal static partial class UiChecks
                 reset.Rules["player"].Priority.SequenceEqual(priority) && reset.DeviceVolumes["usb"] == 0,
                 "Resetting the player's USB volume changed another volume or its output priorities.");
             Click(ById<WC.Button>(shell, "OpenSettings"));
-            Click(ById<WC.Primitives.ButtonBase>(ById<VolumeEditor>(shell, "MasterVolume:usb"), "InheritVolume"));
+            Click(ById<WC.Primitives.ButtonBase>(ById<VolumeEditor>(shell, "DefaultVolume:usb"), "InheritVolume"));
             Refresh(controller);
             Assert(store.Read().DeviceVolumes.GetValueOrDefault("usb", 50) == 50 &&
                 ById<WC.TextBox>(master, "VolumeNumber").Text == "50" && ById<WC.Slider>(master, "VolumeSlider").Value == 50,
-                "Resetting master volume did not restore 50% across the saved preference, number and slider.");
+                "Resetting default volume did not restore 50% across the saved preference, number and slider.");
             CheckDeleteDevice(shell, controller, store);
             Click(ById<WC.Primitives.ButtonBase>(shell, "OpenSettings"));
             CheckSettingsPage(shell);
@@ -150,7 +166,7 @@ internal static partial class UiChecks
             Click(ById<WC.Button>(shell, "Home"));
             SelectApp(shell, "音乐播放器");
             Assert(ById<WC.Slider>(ById<VolumeEditor>(shell, "RouteVolume_usb"), "VolumeSlider").Value == 0,
-                "The application's reset value did not persist independently of later master volume changes.");
+                "The application's reset value did not persist independently of later default volume changes.");
             CheckNavigationRail(form, shell);
             CheckCloseBehavior(form, controller, store);
             Console.WriteLine("PASS: WPF device picker, drag preview and drop order, live slider/numeric autosave, settings, sidebar and tray");
@@ -179,7 +195,7 @@ internal static partial class UiChecks
         Assert(Nodes(picker).OfType<WC.TextBlock>().Any(t => t.IsVisible && t.Text == "自动识别"),
             "The default output picker did not display automatic mode after disconnection.");
         Assert(ById<WC.Button>(shell, "DeleteDevice:usb").IsEnabled,
-            "The disconnected headset should still be listed with the offline master volumes.");
+            "The disconnected headset should still be listed with the offline default volumes.");
 
         audio.UsbConnected = true;
         controller.Refresh();
@@ -198,7 +214,7 @@ internal static partial class UiChecks
         Assert(button.IsEnabled, $"Reset was unavailable on the player's {deviceId} output.");
         Click(button);
         Wait(() => store.Read().Rules["player"].Volumes.TryGetValue(deviceId, out int saved) && saved == expected,
-            $"Reset did not save the device master volume of {expected}% on the player's {deviceId} output.");
+            $"Reset did not save the device default volume of {expected}% on the player's {deviceId} output.");
         Assert(ById<WC.TextBox>(editor, "VolumeNumber").Text == expected.ToString() &&
             ById<WC.Slider>(editor, "VolumeSlider").Value == expected, "The reset did not update both volume controls.");
     }
@@ -222,7 +238,7 @@ internal static partial class UiChecks
         WithDialog(shell, "删除离线设备", () => Click(remove), dialog => Click(ById<WC.Button>(dialog, "DialogConfirm")));
         Wait(() => !Visible<WC.Button>(shell, "DeleteDevice:monitor").Any(), "The deleted device is still listed.");
         Refresh(controller);
-        Assert(!store.Read().KnownDevices.ContainsKey("monitor") && !Visible<VolumeEditor>(shell, "MasterVolume:monitor").Any(),
+        Assert(!store.Read().KnownDevices.ContainsKey("monitor") && !Visible<VolumeEditor>(shell, "DefaultVolume:monitor").Any(),
             "The deleted offline device reappeared after refresh.");
     }
 
@@ -573,15 +589,14 @@ internal static partial class UiChecks
     private sealed class SampleAudio : IAudioBackend
     {
         private readonly Dictionary<uint, string> routes = [];
-        private readonly Dictionary<string, int> volumes = new() { ["speaker"] = 55, ["usb"] = 70 };
         internal volatile int PlayerUsbVolume = 42;
         internal volatile bool UsbConnected = true;
         internal volatile AudioApp[] ExtraApps = [];
         public AudioSnapshot Scan(IReadOnlyCollection<string> _, IEnumerable<string> listKeys)
         {
             bool connected = UsbConnected;
-            List<AudioDevice> devices = [new("speaker", "内置扬声器", true, true, volumes["speaker"])];
-            if (connected) devices.Add(new("usb", "USB 耳机", false, false, volumes["usb"]));
+            List<AudioDevice> devices = [new("speaker", "内置扬声器", true, true)];
+            if (connected) devices.Add(new("usb", "USB 耳机", false, false));
             return new(devices,
                 [new(101, "player", "音乐播放器", connected ? "usb" : "", PlayerUsbVolume),
                  new(102, "browser", "浏览器", "speaker", 80), new(103, "meeting", "会议", "speaker", 70, false),
@@ -593,7 +608,6 @@ internal static partial class UiChecks
         {
             if (deviceId == "usb" && pid == 101) PlayerUsbVolume = percent;
         }
-        public void SetDeviceVolume(string deviceId, int percent) => volumes[deviceId] = percent;
         public void Dispose() { }
     }
 }

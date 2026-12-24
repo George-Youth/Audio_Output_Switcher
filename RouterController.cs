@@ -11,7 +11,6 @@ internal sealed class RouterController : IDisposable
     private RouterView view;
     private long revision;
     private long scanId;
-    private readonly HashSet<string> pendingVolumeChanges = new(StringComparer.OrdinalIgnoreCase);
     private volatile Control? worker;
     private int refreshPosted;
     private volatile bool stopped;
@@ -64,7 +63,7 @@ internal sealed class RouterController : IDisposable
         revision++;
     }
 
-    internal void SetMasterVolume(string id, int value)
+    internal void SetDefaultVolume(string id, int value)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(value);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 100);
@@ -74,9 +73,8 @@ internal sealed class RouterController : IDisposable
             var next = config.Copy();
             next.DeviceVolumes[id] = value;
             Commit(next);
-            pendingVolumeChanges.Add(id);
         }
-        Refresh();
+        // Defaults are only read on add/reset. No audio work is needed.
     }
 
     private bool IsOnline(string id) =>
@@ -178,8 +176,6 @@ internal sealed class RouterController : IDisposable
             Interlocked.Exchange(ref refreshPosted, 0);
             if (stopped) return;
             scanId++;
-            foreach (var id in pendingVolumeChanges) engine.InvalidateDeviceVolume(id);
-            pendingVolumeChanges.Clear();
             next = config.Copy();
             version = revision;
         }

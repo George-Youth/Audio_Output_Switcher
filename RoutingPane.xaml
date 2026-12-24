@@ -94,7 +94,7 @@
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto"/>
                                                     <ColumnDefinition Width="1*" MinWidth="50"/>
-                                                    <ColumnDefinition x:Name="VolumeColumn" Width="1.25*" MinWidth="145"/>
+                                                    <ColumnDefinition x:Name="VolumeColumn" Width="1.25*" MinWidth="176"/>
                                                     <ColumnDefinition Width="Auto"/>
                                                     <ColumnDefinition Width="Auto"/>
                                                 </Grid.ColumnDefinitions>

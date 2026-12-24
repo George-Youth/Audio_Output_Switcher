@@ -3,11 +3,8 @@ namespace AudioSwitcher;
 internal sealed class RouteEngine
 {
     private static readonly StringComparer IdComparer = StringComparer.OrdinalIgnoreCase;
-    private readonly Dictionary<string, int> appliedDeviceVolumes = new(IdComparer);
     private RouterView lastView = new(new([], []), null, new Dictionary<string, string>(IdComparer), null);
     internal bool ScanFailed { get; private set; }
-
-    internal void InvalidateDeviceVolume(string id) => appliedDeviceVolumes.Remove(id);
 
     public RouterView Reconcile(IAudioBackend backend, SwitcherConfig config)
     {
@@ -21,7 +18,6 @@ internal sealed class RouteEngine
         {
             // The audio service may restart with the same endpoint IDs but new device state.
             ScanFailed = true;
-            appliedDeviceVolumes.Clear();
             return lastView with { Error = $"读取 Windows 音频设备失败：{ex.Message}", HasCurrentDeviceList = false };
         }
 
@@ -51,7 +47,6 @@ internal sealed class RouteEngine
         }
 
         var systemDefault = snapshot.Devices.FirstOrDefault(device => device.IsDefault);
-        ApplyDeviceVolumes(backend, config, online, snapshot.DevicesComplete, errors);
 
         var status = config.Rules.Keys.ToDictionary(key => key, _ => "等待应用运行", IdComparer);
         var apps = snapshot.Apps.Where(app => app.Pid != 0 && !string.IsNullOrWhiteSpace(app.Key));
@@ -76,11 +71,7 @@ internal sealed class RouteEngine
             }
 
             bool temporary = preferred is null && speaker is null;
-            int? volume = null;
-            if (rule != null && rule.Volumes.TryGetValue(target.Id, out var saved))
-                volume = saved;
-
-            status[group.Key] = ApplyApp(backend, group, target, volume, temporary, errors);
+            status[group.Key] = ApplyApp(backend, group, target, rule, temporary, errors);
         }
 
         if (online.Count == 0)
@@ -93,36 +84,8 @@ internal sealed class RouteEngine
         return lastView;
     }
 
-    private void ApplyDeviceVolumes(IAudioBackend backend, SwitcherConfig config,
-        Dictionary<string, AudioDevice> online, bool devicesComplete, List<string> errors)
-    {
-        if (devicesComplete)
-            foreach (var id in appliedDeviceVolumes.Keys.Where(id => !online.ContainsKey(id)).ToArray())
-                appliedDeviceVolumes.Remove(id);
-
-        foreach (var device in online.Values)
-        {
-            int desired = config.GetMasterVolume(device.Id);
-            if (appliedDeviceVolumes.TryGetValue(device.Id, out var applied) && applied == desired)
-                continue;
-
-            try
-            {
-                // Restore on startup, reconnection or rule change, leaving keyboard volume
-                // controls usable between those events.
-                if (device.Volume != desired)
-                    backend.SetDeviceVolume(device.Id, desired);
-                appliedDeviceVolumes[device.Id] = desired;
-            }
-            catch (Exception ex)
-            {
-                errors.Add($"{device.Name} 的设备音量设置失败：{ex.Message}");
-            }
-        }
-    }
-
     private static string ApplyApp(IAudioBackend backend, IEnumerable<AudioApp> apps,
-        AudioDevice target, int? volume, bool temporary, List<string> errors)
+        AudioDevice target, AppRule? rule, bool temporary, List<string> errors)
     {
         bool activeOnTarget = false;
         bool activeElsewhere = false;
@@ -146,11 +109,19 @@ internal sealed class RouteEngine
                 problems.Add($"切换输出失败：{ex.Message}");
             }
 
-            if (volume is { } percent && sessionsOnTarget.Any(session => session.Volume != percent))
+            if (rule is null) continue;
+            // A stream can remain on a previous output even after Windows accepts a new route.
+            foreach (var channel in process.GroupBy(session => session.DeviceId, IdComparer))
             {
+                string id = channel.Key;
+                if (!rule.Volumes.TryGetValue(id, out int saved)) continue;
+                if (!IdComparer.Equals(id, target.Id) &&
+                    (!rule.Priority.Contains(id, IdComparer) || !channel.Any(session => session.IsActive))) continue;
+                int percent = rule.MutedDevices.Contains(id) ? 0 : saved;
+                if (channel.All(session => session.Volume == percent)) continue;
                 try
                 {
-                    backend.SetSessionVolume(target.Id, process.Key, percent);
+                    backend.SetSessionVolume(id, process.Key, percent);
                 }
                 catch (Exception ex)
                 {

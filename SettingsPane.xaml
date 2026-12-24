@@ -73,10 +73,10 @@
             </Border>
             <Border Style="{StaticResource WorkAreaCard}" Margin="0,14,0,0">
                 <StackPanel>
-                    <TextBlock Text="设备主音量" Style="{StaticResource SectionTitle}"/>
-                    <TextBlock Text="设备主音量默认为 50%，影响该设备上的所有应用。程序启动或设备重连时会恢复设定值。" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,5,0,12"/>
-                    <TextBlock x:Name="NoDevices" Text="连接播放设备后即可调节主音量。" Style="{StaticResource Caption}" Margin="0,4"/>
-                    <ItemsControl x:Name="MasterDevices" AutomationProperties.Name="输出设备主音量">
+                    <TextBlock Text="设备默认音量" Style="{StaticResource SectionTitle}"/>
+                    <TextBlock Text="应用首次添加设备或手动重置音量时使用此值。修改默认值不会改变已有应用音量或系统音量。" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,5,0,12"/>
+                    <TextBlock x:Name="NoDevices" Text="连接播放设备后即可调节默认音量。" Style="{StaticResource Caption}" Margin="0,4"/>
+                    <ItemsControl x:Name="DefaultDevices" AutomationProperties.Name="输出设备默认音量">
                         <ItemsControl.ItemTemplate><DataTemplate>
                             <Border x:Name="RowCard" Margin="0,0,0,6" Padding="12,10" CornerRadius="13" Background="{StaticResource RowFill}" BorderBrush="{StaticResource Hairline}" BorderThickness="1">
                                 <Grid>

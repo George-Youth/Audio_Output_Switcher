@@ -82,6 +82,11 @@ internal partial class RoutingPane : Controls.UserControl
             {
                 row = new DeviceRow(id);
                 row.Editor.Edited += value => EditVolume(appKey, id, value);
+                row.Editor.MuteRequested += level => SaveEdit?.Invoke(config =>
+                {
+                    if (config.Rules.TryGetValue(appKey, out var current) && current.Priority.Contains(id, Ids))
+                        current.ToggleMute(id, level ?? config.GetDefaultVolume(id));
+                });
                 rows.Insert(i, row);
             }
             else if (rows.IndexOf(row) != i) rows.Move(rows.IndexOf(row), i);
@@ -93,7 +98,8 @@ internal partial class RoutingPane : Controls.UserControl
             row.Update(deviceName, $"优先级 {i + 1}  ·  {state}");
             int? saved = rule != null && rule.Volumes.TryGetValue(id, out var percent) ? percent : null;
             int observed = appSessions.FirstOrDefault(s => s.Volume >= 0)?.Volume ?? -1;
-            row.Editor.UpdateValue(saved, observed, $"重置为此设备的主音量（{config.GetMasterVolume(id)}%）");
+            row.Editor.UpdateValue(saved, observed, $"重置为此设备的默认音量（{config.GetDefaultVolume(id)}%）",
+                rule?.MutedDevices.Contains(id) == true);
         }
     }
 
@@ -107,7 +113,7 @@ internal partial class RoutingPane : Controls.UserControl
         SaveEdit?.Invoke(config =>
         {
             if (!config.Rules.TryGetValue(key, out var rule) || !rule.Priority.Contains(id, Ids)) return;
-            rule.Volumes[id] = level ?? config.GetMasterVolume(id);
+            rule.SetVolume(id, level ?? config.GetDefaultVolume(id));
         });
     }
 
@@ -123,7 +129,7 @@ internal partial class RoutingPane : Controls.UserControl
             if (!config.ReferencesDevice(id)) return;
             if (!config.Rules.TryGetValue(key, out var rule))
                 config.Rules[key] = rule = new AppRule { Name = name };
-            if (!rule.Priority.Contains(id, Ids)) rule.Priority.Add(id);
+            rule.AddDevice(id, config.GetDefaultVolume(id));
         });
     }
 

@@ -51,7 +51,7 @@ internal static partial class UiChecks
         Snapshot(shell, "rail-expanded-minimum.png");
         Click(settingsButton);
         CheckInsideWorkArea(ById<WC.ComboBox>(shell, "DefaultDevice"), work);
-        CheckInsideWorkArea(ById<VolumeEditor>(shell, "MasterVolume:usb"), work);
+        CheckInsideWorkArea(ById<VolumeEditor>(shell, "DefaultVolume:usb"), work);
         CheckSettingsPage(shell);
         Click(toggle);
         CheckSettingsPage(shell);

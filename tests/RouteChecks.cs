@@ -2,16 +2,16 @@ namespace AudioSwitcher.Checks;
 
 internal static class RouteChecks
 {
-    private static readonly AudioDevice Speaker = new("speaker", "内置扬声器", true, false, 50);
-    private static readonly AudioDevice Headset = new("headset", "耳机", false, true, 50);
-    private static readonly AudioDevice Monitor = new("monitor", "显示器", false, true, 50);
+    private static readonly AudioDevice Speaker = new("speaker", "内置扬声器", true, false);
+    private static readonly AudioDevice Headset = new("headset", "耳机", false, true);
+    private static readonly AudioDevice Monitor = new("monitor", "显示器", false, true);
     private static readonly AudioApp Music = new(100, "music.exe", "音乐", Speaker.Id, 70);
     private static readonly AudioApp Game = new(200, "game.exe", "游戏", Speaker.Id, 80);
     private static readonly AudioApp Silent = new(300, "chat.exe", "聊天", "", -1);
 
     internal static void Run()
     {
-        MasterVolumeDefaultsAndReset();
+        ChannelDefaultsAndMute();
         RoutesAndVolumesFollowDeviceChanges();
         PinOnlyTracksSilentProcesses();
         OfflineSpeakerAndUnknownSpeaker();
@@ -35,47 +35,54 @@ internal static class RouteChecks
         Check(backend.Routes[Silent.Pid] == Speaker.Id, "仅置顶的应用开始播放后应使用正常的默认输出规则");
     }
 
-    private static void MasterVolumeDefaultsAndReset()
+    private static void ChannelDefaultsAndMute()
     {
-        var config = new SwitcherConfig { DeviceVolumes = { [Headset.Id] = 0 } };
-        var speaker = Speaker with { Volume = 82 };
-        var headset = Headset with { Volume = 71 };
-        var backend = new FakeAudio { Snapshot = new([speaker, headset], [Game]) };
+        var config = new SwitcherConfig { DeviceVolumes = { [Speaker.Id] = 23 } };
+        var backend = new FakeAudio { Snapshot = new([Speaker], [Game, Music]) };
         var engine = new RouteEngine();
-        var view = engine.Reconcile(backend, config);
-        Check(view.CanForgetDevices && backend.DeviceWrites.SequenceEqual([(speaker.Id, 50), (headset.Id, 0)]),
-            "首次使用默认主音量 50%，并保留设备已设定的静音");
-        Check(backend.SessionWrites.Count == 0, "设备的默认主音量不能覆盖应用会话音量");
+        engine.Reconcile(backend, config);
+        Check(backend.SessionWrites.Count == 0, "未添加设备的应用不受默认音量影响");
 
-        // Simulate an external keyboard volume change, then explicitly reset the speaker.
-        speaker = speaker with { Volume = 29 };
-        backend.Snapshot = new([speaker, headset], [Game]);
+        var rule = config.Rules[Game.Key] = new AppRule();
+        rule.AddDevice(Speaker.Id, config.GetDefaultVolume(Speaker.Id));
+        config.DeviceVolumes[Speaker.Id] = 0;
+        rule.Priority.Clear();
+        rule.AddDevice(Speaker.Id, config.GetDefaultVolume(Speaker.Id));
         engine.Reconcile(backend, config);
-        Check(backend.DeviceWrites.Count == 2, "轮询不应覆盖 Windows 中的手动音量调整");
-        engine.InvalidateDeviceVolume(speaker.Id);
-        engine.Reconcile(backend, config);
-        Check(backend.DeviceWrites.Count == 3 && backend.DeviceWrites.Last() == (speaker.Id, 50),
-            "主音量设定本来就是 50% 时，重置也应恢复设备实际音量");
+        Check(backend.SessionWrites.SequenceEqual([(Speaker.Id, Game.Pid, 23)]),
+            "修改默认值或重新添加设备不应覆盖首次添加时的音量");
 
-        backend.Snapshot = new([headset], [], DevicesComplete: false);
-        view = engine.Reconcile(backend, config);
-        Check(!view.CanForgetDevices, "设备清单不完整时不能删除可能仍在线的设备");
-        backend.Snapshot = new([speaker, headset], [], "音频会话暂不可用");
-        view = engine.Reconcile(backend, config);
-        Check(view.CanForgetDevices && backend.DeviceWrites.Count == 3,
-            "完整的设备清单可用于判断离线，临时漏读设备不应触发音量重设");
+        rule.ToggleMute(Speaker.Id, 80);
+        engine.Reconcile(backend, config.Copy());
+        Check(backend.SessionWrites.Last() == (Speaker.Id, Game.Pid, 0) && rule.Volumes[Speaker.Id] == 23,
+            "静音只影响指定应用的实际音量");
+        rule.ToggleMute(Speaker.Id, 0);
+        engine.Reconcile(backend, config);
+        Check(backend.SessionWrites.Last() == (Speaker.Id, Game.Pid, 23), "取消静音应恢复原值");
+        rule.ToggleMute(Speaker.Id, 23);
+        rule.SetVolume(Speaker.Id, 42);
+        engine.Reconcile(backend, config);
+        Check(backend.SessionWrites.Last() == (Speaker.Id, Game.Pid, 42), "调整音量应取消静音");
+        rule.ToggleMute(Speaker.Id, 42);
+        rule.AddDevice(Headset.Id, 65);
+        rule.Priority.Reverse();
+        backend.Snapshot = new([Speaker, Headset], [Game, Game with { DeviceId = Headset.Id }, Music]);
+        backend.SessionWrites.Clear();
+        engine.Reconcile(backend, config);
+        Check(backend.SessionWrites.SequenceEqual([(Speaker.Id, Game.Pid, 0), (Headset.Id, Game.Pid, 65)]),
+            "同一应用同时在两台设备播放时，静音不应影响另一台设备");
+        config.ForgetDevice(Speaker.Id);
+        Check(rule.MutedDevices.Count == 0, "删除设备应清理静音状态");
 
-        backend.Snapshot = new([headset], []);
-        engine.Reconcile(backend, config);
-        backend.Snapshot = new([speaker, headset], []);
-        engine.Reconcile(backend, config);
-        Check(backend.DeviceWrites.Count == 4 && backend.DeviceWrites.Last() == (speaker.Id, 50),
-            "重新接入没有自定义音量的设备应恢复 50%");
+        backend.Snapshot = new([Headset], [], DevicesComplete: false);
+        Check(!engine.Reconcile(backend, config).CanForgetDevices, "设备清单不完整时不能删除设备");
+        backend.Snapshot = new([Speaker, Headset], [], "音频会话暂不可用");
+        Check(engine.Reconcile(backend, config).CanForgetDevices, "完整的设备清单可用于判断离线");
     }
 
     private static void MultipleSpeakerCandidatesRequireSelection()
     {
-        var usbSpeakers = new AudioDevice("usb-speakers", "USB 扬声器", true, true, 50);
+        var usbSpeakers = new AudioDevice("usb-speakers", "USB 扬声器", true, true);
         var backend = new FakeAudio { Snapshot = new([usbSpeakers, Speaker], [Music, Game]) };
         var config = new SwitcherConfig();
         config.Rules[Music.Key] = new AppRule { Priority = [Speaker.Id] };
@@ -113,15 +120,15 @@ internal static class RouteChecks
             "两个应用应分别分配到耳机和扬声器");
         Check(backend.ScannedKeys.SetEquals([Music.Key, Silent.Key]) && backend.Routes[Silent.Pid] == Headset.Id,
             "运行中但尚未播放的已配置应用也应设置输出");
-        Check(backend.SessionWrites.Count == 0, "不应修改仍在旧设备上的应用音量");
-        Check(backend.DeviceWrites.SequenceEqual([(Headset.Id, 35)]), "应首次恢复已保存的设备音量");
+        Check(backend.SessionWrites.SequenceEqual([(Speaker.Id, Music.Pid, 20)]),
+            "仍在旧设备播放的会话只能使用该设备自己的音量");
+        backend.SessionWrites.Clear();
 
         var musicOnHeadset = Music with { DeviceId = Headset.Id };
         backend.Snapshot = new([Speaker, Headset], [musicOnHeadset, musicOnHeadset with { Volume = 60 }, Game]);
         engine.Reconcile(backend, config);
         Check(backend.RouteWrites.Count == 3, "不应重复写入已生效的路由");
         Check(backend.SessionWrites.SequenceEqual([(Headset.Id, Music.Pid, 60)]), "应在新设备上设置应用音量");
-        Check(backend.DeviceWrites.Count == 1, "不应在轮询时覆盖用户调整的设备音量");
 
         backend.Snapshot = new([Speaker, Headset], [Music, musicOnHeadset with { IsActive = false, Volume = 60 }]);
         view = engine.Reconcile(backend, config);
@@ -139,8 +146,8 @@ internal static class RouteChecks
 
         backend.Snapshot = new([Headset, Speaker], [Game, Music, Silent]);
         engine.Reconcile(backend, config);
-        Check(backend.Routes[Music.Pid] == Headset.Id && backend.DeviceWrites.Count == 2,
-            "优先设备重新接入后应恢复路由和设备音量");
+        Check(backend.Routes[Music.Pid] == Headset.Id,
+            "优先设备重新接入后应恢复路由");
         config.Rules[Music.Key].Priority = [Speaker.Id, Headset.Id];
         engine.Reconcile(backend, config);
         Check(backend.Routes[Music.Pid] == Speaker.Id, "编辑优先级后应立即采用新顺序");
@@ -204,25 +211,23 @@ internal static class RouteChecks
         {
             Snapshot = new([Speaker, Headset], [Music, Game]),
             FailPid = Music.Pid,
-            FailDeviceVolume = true
         };
         var config = new SwitcherConfig { DeviceVolumes = { [Speaker.Id] = 15 } };
         var engine = new RouteEngine();
         var view = engine.Reconcile(backend, config);
         Check(view.Error != null && backend.Routes[Game.Pid] == Speaker.Id, "单个应用出错不能阻止其他应用切换");
         backend.FailPid = null;
-        backend.FailDeviceVolume = false;
         view = engine.Reconcile(backend, config);
-        Check(view.Error == null && backend.Routes[Music.Pid] == Speaker.Id && backend.DeviceWrites.Count == 1,
-            "失败的路由和设备音量设置必须重试");
+        Check(view.Error == null && backend.Routes[Music.Pid] == Speaker.Id,
+            "失败的路由设置必须重试");
         backend.FailScan = true;
         view = engine.Reconcile(backend, config);
         Check(view.Error != null && engine.ScanFailed && view.Snapshot.Devices.Count == 2 && !view.CanForgetDevices,
             "设备服务中断时应保留上次读取的列表，并通知控制器重建后端");
         backend.FailScan = false;
         view = engine.Reconcile(backend, config);
-        Check(view.Error == null && !engine.ScanFailed && backend.DeviceWrites.Count == 2,
-            "音频服务恢复后应恢复设备音量");
+        Check(view.Error == null && !engine.ScanFailed,
+            "音频服务恢复后应重新扫描");
     }
 
     private static void Check(bool condition, string message)
@@ -238,9 +243,7 @@ internal static class RouteChecks
         public Dictionary<uint, string> Routes { get; } = [];
         public List<(uint, string)> RouteWrites { get; } = [];
         public List<(string, uint, int)> SessionWrites { get; } = [];
-        public List<(string, int)> DeviceWrites { get; } = [];
         public uint? FailPid { get; set; }
-        public bool FailDeviceVolume { get; set; }
         public bool FailScan { get; set; }
 
         public AudioSnapshot Scan(IReadOnlyCollection<string> configuredKeys, IEnumerable<string> listKeys)
@@ -263,13 +266,6 @@ internal static class RouteChecks
 
         public void SetSessionVolume(string deviceId, uint pid, int percent) =>
             SessionWrites.Add((deviceId, pid, percent));
-
-        public void SetDeviceVolume(string deviceId, int percent)
-        {
-            if (FailDeviceVolume)
-                throw new InvalidOperationException("Endpoint invalidated");
-            DeviceWrites.Add((deviceId, percent));
-        }
 
         public void Dispose() { }
     }

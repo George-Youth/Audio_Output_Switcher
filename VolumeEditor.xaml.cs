@@ -13,6 +13,8 @@ internal partial class VolumeEditor : Wpf.UserControl
     private readonly DispatcherTimer typingTimer;
     private int? saved;
     private int observed = -1;
+    private bool muted;
+    internal event Action<int?>? MuteRequested;
     private bool updating;
     private bool textDirty;
     private bool dragging;
@@ -36,6 +38,11 @@ internal partial class VolumeEditor : Wpf.UserControl
         Level.AddHandler(Thumb.DragStartedEvent, new DragStartedEventHandler((_, _) => dragging = true), true);
         Level.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler((_, _) => FinishDrag()), true);
         Level.LostMouseCapture += (_, _) => FinishDrag();
+        Mute.Click += (_, _) =>
+        {
+            FlushPending();
+            MuteRequested?.Invoke(saved ?? (observed >= 0 ? observed : null));
+        };
         Reset.Click += (_, _) =>
         {
             typingTimer.Stop();
@@ -48,10 +55,12 @@ internal partial class VolumeEditor : Wpf.UserControl
         DrawLevel();
     }
 
-    internal void UpdateValue(int? saved, int observed, string resetLabel)
+    internal void UpdateValue(int? saved, int observed, string resetLabel, bool? muted = null)
     {
         this.saved = saved;
         this.observed = observed;
+        this.muted = muted == true;
+        Mute.Visibility = muted.HasValue ? Visibility.Visible : Visibility.Collapsed;
         if (!Equals(Reset.ToolTip, resetLabel))
         {
             Reset.ToolTip = resetLabel;
@@ -67,10 +76,37 @@ internal partial class VolumeEditor : Wpf.UserControl
         try
         {
             Level.Value = level ?? 0;
+            DrawIcon(level ?? 0);
             string number = level?.ToString(CultureInfo.InvariantCulture) ?? "";
             if (Number.Text != number) Number.Text = number;
         }
         finally { updating = false; }
+    }
+
+    private void DrawIcon(int level)
+    {
+        if (Mute.Visibility != Visibility.Visible) return;
+        Mute.Content = muted ? "\uE74F" : level switch
+        {
+            0 => "\uE992",
+            <= 33 => "\uE993",
+            <= 66 => "\uE994",
+            _ => "\uE995"
+        };
+        string label = muted ? "取消静音" : "静音";
+        Mute.ToolTip = label;
+        AutomationProperties.SetName(Mute, label);
+    }
+
+    private void PreviewLevel(int level)
+    {
+        // Publish the first change immediately, even during a drag or a numeric edit.
+        if (muted && level != saved)
+        {
+            muted = false;
+            Publish(level);
+        }
+        DrawIcon(level);
     }
 
     private void OnSliderChanged()
@@ -82,6 +118,7 @@ internal partial class VolumeEditor : Wpf.UserControl
         updating = true;
         try { Number.Text = level.ToString(CultureInfo.InvariantCulture); }
         finally { updating = false; }
+        PreviewLevel(level);
         if (dragging) dragChanged = true;
         else Publish(level);
     }
@@ -106,6 +143,7 @@ internal partial class VolumeEditor : Wpf.UserControl
         updating = true;
         try { Level.Value = level; }
         finally { updating = false; }
+        PreviewLevel(level);
         typingTimer.Start();
     }
 

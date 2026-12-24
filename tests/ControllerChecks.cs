@@ -25,7 +25,7 @@ internal static class ControllerChecks
             if (Forget(controller, "usb"))
                 throw new InvalidOperationException("Forgot a known device before checking whether it is connected.");
             controller.Start();
-            WaitUntil(() => changes > 0 && backend.Target == "speaker" && backend.UsbVolume == 29);
+            WaitUntil(() => changes > 0 && backend.Target == "speaker");
             if (Forget(controller, "USB"))
                 throw new InvalidOperationException("The controller accepted a request to forget an online device.");
             controller.SetDefaultDevice("usb");
@@ -91,12 +91,12 @@ internal static class ControllerChecks
             throw new InvalidOperationException("Forgetting an offline device left a stale reference or changed another device.");
 
         backend.SetConnected(true);
-        WaitUntil(() => controller.Config.KnownDevices.ContainsKey("usb") && backend.UsbVolume == 50);
+        WaitUntil(() => controller.Config.KnownDevices.ContainsKey("usb"));
         if (controller.Config.Rules["player"].Volumes.ContainsKey("usb") || backend.Target != "speaker")
             throw new InvalidOperationException("Reconnecting a forgotten device restored a previous routing preference.");
-        backend.UsbVolume = 88;
-        controller.SetMasterVolume("usb", 50);
-        WaitUntil(() => backend.UsbVolume == 50);
+        controller.SetDefaultVolume("usb", 50);
+        if (store.Read().GetDefaultVolume("usb") != 50 || store.Read().Rules["player"].Volumes.ContainsKey("usb"))
+            throw new InvalidOperationException("Setting a default changed the application's volume.");
     }
 
     private static bool Forget(RouterController controller, string id)
@@ -122,7 +122,6 @@ internal static class ControllerChecks
     {
         internal Action? DevicesChanged;
         internal volatile string? Target;
-        internal volatile int UsbVolume = 79;
         private volatile bool connected = true;
         private static readonly AudioDevice Speaker = new("speaker", "扬声器", true, true);
         private static readonly AudioDevice Usb = new("usb", "USB", false, false);
@@ -134,14 +133,10 @@ internal static class ControllerChecks
         }
 
         public AudioSnapshot Scan(IReadOnlyCollection<string> keys, IEnumerable<string> listKeys) =>
-            new(connected ? [Speaker, Usb with { Volume = UsbVolume }] : [Speaker], [new(2, "player", "播放器", "speaker", 50)]);
+            new(connected ? [Speaker, Usb] : [Speaker], [new(2, "player", "播放器", "speaker", 50)]);
         public string? GetRoute(uint pid) => Target;
         public void SetRoute(uint pid, string endpointId) => Target = endpointId;
         public void SetSessionVolume(string deviceId, uint pid, int percent) { }
-        public void SetDeviceVolume(string deviceId, int percent)
-        {
-            if (deviceId == "usb") UsbVolume = percent;
-        }
         public void Dispose() { }
     }
 }

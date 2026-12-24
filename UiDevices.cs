@@ -1,6 +1,6 @@
 namespace AudioSwitcher;
 
-internal sealed record DeviceChoice(string Id, string Name, bool Online, int Volume)
+internal sealed record DeviceChoice(string Id, string Name, bool Online)
 {
     public override string ToString() => Online ? Name : $"{Name}（离线）";
 }
@@ -26,7 +26,7 @@ internal static class UiDevices
             {
                 var device = online.GetValueOrDefault(pair.Key);
                 options.Add(new(pair.Key, duplicate ? $"{pair.Value} ({++n})" : pair.Value,
-                    device != null, device?.Volume ?? -1));
+                    device != null));
             }
         }
         return options.OrderByDescending(d => d.Online).ThenBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();

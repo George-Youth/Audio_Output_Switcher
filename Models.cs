@@ -1,6 +1,6 @@
 namespace AudioSwitcher;
 
-internal sealed record AudioDevice(string Id, string Name, bool IsSpeakers, bool IsDefault, int Volume = -1);
+internal sealed record AudioDevice(string Id, string Name, bool IsSpeakers, bool IsDefault);
 internal sealed record AudioApp(uint Pid, string Key, string Name, string DeviceId, int Volume, bool IsActive = true);
 internal sealed record PinnedApp(string Key, string Name);
 internal sealed record AudioSnapshot(IReadOnlyList<AudioDevice> Devices, IReadOnlyList<AudioApp> Apps,
@@ -19,7 +19,6 @@ internal interface IAudioBackend : IDisposable
     void SetRoute(uint pid, string endpointId);
     string? GetRoute(uint pid);
     void SetSessionVolume(string deviceId, uint pid, int percent);
-    void SetDeviceVolume(string deviceId, int percent);
 }
 
 internal sealed class AppRule
@@ -27,6 +26,27 @@ internal sealed class AppRule
     public string Name { get; set; } = "";
     public List<string> Priority { get; set; } = [];
     public Dictionary<string, int> Volumes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public HashSet<string> MutedDevices { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    internal void AddDevice(string id, int initialVolume)
+    {
+        if (Priority.Contains(id, StringComparer.OrdinalIgnoreCase)) return;
+        Priority.Add(id);
+        Volumes.TryAdd(id, initialVolume);
+    }
+
+    internal void SetVolume(string id, int value)
+    {
+        Volumes[id] = value;
+        MutedDevices.Remove(id);
+    }
+
+    internal void ToggleMute(string id, int currentVolume)
+    {
+        // Older rules may only have a live session level. Remember it before silencing.
+        Volumes.TryAdd(id, currentVolume);
+        if (!MutedDevices.Remove(id)) MutedDevices.Add(id);
+    }
 }
 
 internal sealed class SwitcherConfig
@@ -41,7 +61,7 @@ internal sealed class SwitcherConfig
     public List<string> AppOrder { get; set; } = [];
     public Dictionary<string, int> DeviceVolumes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-    internal int GetMasterVolume(string id) => DeviceVolumes.GetValueOrDefault(id, DefaultDeviceVolume);
+    internal int GetDefaultVolume(string id) => DeviceVolumes.GetValueOrDefault(id, DefaultDeviceVolume);
 
     internal IEnumerable<string> AppListKeys() =>
         PinnedApps.Select(app => app.Key).Concat(AppOrder).Concat(AppAliases.Keys);
@@ -59,6 +79,7 @@ internal sealed class SwitcherConfig
         {
             rule.Priority.RemoveAll(device => StringComparer.OrdinalIgnoreCase.Equals(device, id));
             rule.Volumes.Remove(id);
+            rule.MutedDevices.Remove(id);
         }
     }
 
@@ -91,6 +112,8 @@ internal sealed class SwitcherConfig
             entry.Priority.AddRange(rule.Priority.Where(s => !string.IsNullOrWhiteSpace(s))
                 .Distinct(StringComparer.OrdinalIgnoreCase));
             CopyVolumes(rule.Volumes, entry.Volumes);
+            entry.MutedDevices.UnionWith((rule.MutedDevices ?? []).Where(id =>
+                !string.IsNullOrWhiteSpace(id) && entry.Volumes.ContainsKey(id)));
             copy.Rules[key] = entry;
         }
         return copy;
